@@ -1,0 +1,43 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { ArrowLeft, ArrowRight, X, ZoomIn, Newspaper } from "lucide-react";
+import Link from "next/link";
+import { getPublicEpaperBundle, type PublicClipping, type PublicEpaperBundle } from "@/lib/epaper-public";
+
+export default function EpaperReader() {
+  const params = useSearchParams();
+  const [bundle, setBundle] = useState<PublicEpaperBundle>({ latest: null, archive: [], clippings: [], pages: [] });
+  const [pageIndex, setPageIndex] = useState(0);
+  const [selected, setSelected] = useState<PublicClipping | null>(null);
+  const [loading, setLoading] = useState(true);
+  useEffect(() => {
+    let active = true;
+    getPublicEpaperBundle().then((value) => {
+      if (!active) return;
+      setBundle(value);
+      const requestedPage = Number(params.get("page") || 1);
+      const index = value.pages.findIndex((page) => page.pageNumber === requestedPage);
+      if (index >= 0) setPageIndex(index);
+      const clipId = params.get("clip");
+      if (clipId) setSelected(value.clippings.find((clip) => clip.id === clipId) ?? null);
+    }).finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [params]);
+  const page = bundle.pages[pageIndex];
+  const pageClips = useMemo(() => page?.clippings ?? [], [page]);
+  const move = (delta: number) => setPageIndex((current) => Math.max(0, Math.min(bundle.pages.length - 1, current + delta)));
+
+  return <main className="epaper-reader-page">
+    <div className="epaper-reader-top"><Link href="/" className="reader-back"><ArrowLeft size={16}/> मुख्य पृष्ठ</Link><div><Newspaper size={20}/><strong>{bundle.latest?.title ?? "शाह टाइम्स ई-पेपर"}</strong></div><span>{page ? `पृष्ठ ${page.pageNumber}` : "ई-पेपर"}</span></div>
+    {loading ? <div className="reader-state">ई-पेपर लोड हो रहा है...</div> : bundle.pages.length ? <>
+      <div className="reader-toolbar"><button onClick={() => move(-1)} disabled={pageIndex === 0}><ArrowLeft size={16}/> पिछला पृष्ठ</button><span>{pageIndex + 1} / {bundle.pages.length}</span><button onClick={() => move(1)} disabled={pageIndex >= bundle.pages.length - 1}>अगला पृष्ठ <ArrowRight size={16}/></button></div>
+      <div className="reader-layout"><section className="reader-paper-wrap"><div className="reader-paper"><img src={page.imageUrl} alt={`शाह टाइम्स पृष्ठ ${page.pageNumber}`} />
+        {pageClips.filter((clip) => clip.width > 0 && clip.height > 0).map((clip) => <button key={clip.id} className="reader-hotspot" style={{left:`${clip.x*100}%`,top:`${clip.y*100}%`,width:`${clip.width*100}%`,height:`${clip.height*100}%`}} onClick={() => setSelected(clip)} aria-label={`${clip.title} पढ़ें`} title={clip.title}><span>{clip.title}</span></button>)}
+      </div><p className="reader-hint">अखबार में हाइलाइट किए गए समाचार पर क्लिक करके पूरी कटिंग पढ़ें।</p></section>
+      <aside className="reader-clips"><h2>इस पृष्ठ की खबरें</h2>{pageClips.length ? pageClips.map((clip) => <button key={clip.id} onClick={() => setSelected(clip)} className="reader-clip-item"><img src={clip.imageUrl} alt=""/><span>{clip.title}</span><ZoomIn size={15}/></button>) : <p>इस पृष्ठ के लिए कोई कटिंग उपलब्ध नहीं है।</p>}</aside></div>
+    </> : <div className="reader-state"><b>पृष्ठ पूर्वावलोकन अभी उपलब्ध नहीं है।</b><p>CMS में E-paper के Do Clipping सेक्शन से पृष्ठ पर clipping बनाकर Save Page &amp; Clippings करें।</p>{bundle.latest?.pdfUrl && <a href={bundle.latest.pdfUrl} target="_blank" rel="noreferrer">पूरा PDF खोलें</a>}</div>}
+    {selected && <div className="clip-modal" role="dialog" aria-modal="true" onClick={() => setSelected(null)}><div className="clip-modal-card" onClick={(event) => event.stopPropagation()}><div><strong>{selected.title}</strong><button onClick={() => setSelected(null)} aria-label="बंद करें"><X size={20}/></button></div><img src={selected.imageUrl} alt={selected.title}/></div></div>}
+  </main>;
+}
