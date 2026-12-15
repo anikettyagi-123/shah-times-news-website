@@ -1,5 +1,5 @@
-import { getApp, getApps, initializeApp } from "firebase/app";
-import { getFirestore } from "firebase/firestore";
+import { getApp, getApps, initializeApp, type FirebaseApp } from "firebase/app";
+import { getFirestore, type Firestore } from "firebase/firestore";
 
 const firebaseConfig = {
   apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
@@ -11,5 +11,30 @@ const firebaseConfig = {
   measurementId: process.env.NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID,
 };
 
-const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
-export const publicDb = getFirestore(app);
+let database: Firestore | null = null;
+
+/**
+ * Lazily initialize the public Firebase connection. This allows `next build`
+ * to complete without production environment variables being present locally.
+ */
+export function getPublicDb(): Firestore {
+  if (database) return database;
+
+  const required: Array<[string, string | undefined]> = [
+    ["NEXT_PUBLIC_FIREBASE_API_KEY", firebaseConfig.apiKey],
+    ["NEXT_PUBLIC_FIREBASE_PROJECT_ID", firebaseConfig.projectId],
+    ["NEXT_PUBLIC_FIREBASE_APP_ID", firebaseConfig.appId],
+  ];
+  const missing = required.filter(([, value]) => !value).map(([name]) => name);
+
+  if (missing.length) {
+    throw new Error(`Firebase public configuration is missing: ${missing.join(", ")}`);
+  }
+
+  const app: FirebaseApp = getApps().length > 0
+    ? getApp()
+    : initializeApp(firebaseConfig);
+
+  database = getFirestore(app);
+  return database;
+}

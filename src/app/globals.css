@@ -705,3 +705,431 @@ img { max-width: 100%; }
 .clip-modal-card img { display:block; max-width:100%; max-height:78vh; margin:auto; object-fit:contain; }
 @media(max-width:900px){ .reader-layout{grid-template-columns:1fr}.reader-clips{position:static}.homepage-promo{min-height:100px} }
 @media(max-width:640px){ .epaper-reader-page{padding:10px 10px 30px}.epaper-reader-top{flex-wrap:wrap}.epaper-reader-top strong{font-size:13px}.reader-toolbar{gap:8px}.reader-toolbar button{padding:7px 8px;font-size:10px}.reader-paper{border-width:4px}.homepage-promo strong{font-size:16px}.homepage-promo > span:last-of-type{font-size:10px} }
+
+
+/* Firebase-connected public newsroom additions. Existing Shah Times styles above remain intact. */
+
+/* Keep CMS featured-image framing consistent: the editor crops to 16:9.
+   `contain` is intentional so legacy or portrait uploads are never cut off. */
+.hero-carousel {
+  height: auto;
+  aspect-ratio: 16 / 9;
+  min-height: 230px;
+  max-height: 430px;
+}
+.hero-image {
+  object-fit: contain;
+  background: #e7dcc7;
+}
+.news-card-image {
+  height: auto;
+  aspect-ratio: 16 / 9;
+}
+.news-card-image img,
+.latest-thumb img,
+.category-feature-image img,
+.clipping-card img,
+.media-video-card > img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #eee4d1;
+}
+.latest-thumb {
+  overflow: hidden;
+  background: #eee4d1;
+}
+.category-feature-image {
+  display: block;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  background: #eee4d1;
+}
+.article-cover {
+  width: min(100%, 1080px);
+  margin: 18px auto;
+  padding: 0 18px;
+}
+.article-cover img {
+  width: 100%;
+  height: auto;
+  max-height: 390px;
+  aspect-ratio: 16 / 9;
+  object-fit: contain;
+  background: #eee4d1;
+}
+.article-cover figcaption { text-align: center; }
+.article-title-rich {
+  margin: 12px 22px 8px;
+  color: inherit;
+  font-size: clamp(27px, 3.2vw, 42px);
+  line-height: 1.4;
+}
+.article-title-rich p { margin: 0; }
+.article-summary-rich { line-height: 1.8; }
+.article-summary-rich p { margin: 0; }
+.article-reporter-top {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  margin: 13px 22px 0;
+  color: #7d5b30;
+  font-size: 13px;
+}
+.article-reporter-top span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.article-reporter-top b { color: #74111a; }
+.article-body {
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+.article-body p { margin: 0 0 1rem; }
+.article-body h2 { margin: 1.5rem 0 .7rem; color: #641019; font-size: 1.45rem; line-height: 1.5; }
+.article-body h3 { margin: 1.25rem 0 .6rem; color: #641019; font-size: 1.2rem; line-height: 1.5; }
+.article-body blockquote {
+  margin: 1.25rem 0;
+  padding: 14px 18px;
+  border-left: 4px solid #bd8e35;
+  border-radius: 0 8px 8px 0;
+  background: #f8f0df;
+  color: #5d4031;
+}
+.article-body a { color: #8c2029; text-decoration: underline; text-underline-offset: 3px; }
+.article-body ul, .article-body ol { margin: .7rem 0 1.1rem; padding-left: 1.6rem; }
+.article-body ul { list-style: disc; }
+.article-body ol { list-style: decimal; }
+.article-body img {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  max-height: 560px;
+  height: auto;
+  margin: 1.2rem auto;
+  object-fit: contain;
+  border-radius: 8px;
+}
+.article-body table.news-content-columns,
+.article-body table {
+  width: 100%;
+  margin: 1.25rem 0;
+  border-collapse: separate;
+  border-spacing: 12px 0;
+  table-layout: fixed;
+}
+.article-body table.news-content-columns td,
+.article-body table td {
+  width: 50%;
+  vertical-align: top;
+  padding: 12px;
+  border: 1px solid #e6d7bb;
+  border-radius: 8px;
+  background: #fffaf0;
+}
+.article-video-embed {
+  position: relative;
+  width: min(100%, 820px);
+  margin: 20px auto;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: 10px;
+  background: #1b1111;
+}
+.article-video-embed iframe {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+.article-meta { flex-wrap: wrap; }
+
+/* The home page now receives only published CMS content. */
+.hero-empty {
+  display: grid;
+  place-items: center;
+  padding: 25px;
+  color: #fff6df;
+  background: linear-gradient(135deg, #501018, #9a252d);
+}
+.hero-empty-copy { display: grid; justify-items: center; gap: 9px; text-align: center; }
+.hero-empty-copy svg { color: #e7c984; }
+.hero-empty-copy small { color: #e8cf96; letter-spacing: .16em; font-size: 10px; font-weight: 900; }
+.hero-empty-copy h1 { margin: 0; font-size: clamp(20px, 2.4vw, 30px); }
+.hero-empty-copy p { margin: 0; color: #f4e7d0; font-size: 12px; }
+.homepage-empty-state {
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  justify-content: center;
+  gap: 9px;
+  min-height: 140px;
+  padding: 22px;
+  text-align: center;
+  color: #795c3b;
+  border: 1px dashed #d8c69f;
+  border-radius: 10px;
+  background: #fffaf0;
+}
+.homepage-empty-state b { color: #69131b; font-size: 14px; }
+.homepage-empty-state span, .homepage-empty-state p { margin: 0; font-size: 12px; }
+.homepage-empty-state a { display: inline-flex; align-items: center; gap: 5px; color: #811620; font-size: 12px; font-weight: 800; }
+.latest-empty { margin: 0; padding: 16px; color: #806b4f; font-size: 12px; }
+.card-reporter { max-width: 48%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #7f6a51; font-size: 10px; }
+.card-meta-top a { color: inherit; }
+.media-rail-empty {
+  min-height: 145px;
+  display: grid;
+  place-items: center;
+  gap: 7px;
+  padding: 20px;
+  color: #8a6b45;
+  background: #f8f0df;
+  text-align: center;
+  font-size: 12px;
+}
+.channel-link {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
+  margin-top: 8px;
+  color: #86151d;
+  font-size: 11px;
+  font-weight: 800;
+}
+.category-panel-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin-right: 7px;
+  border-radius: 7px;
+  color: #811720;
+  background: #f4e8cf;
+  vertical-align: middle;
+}
+.special-coverage-section { margin: 22px 0 24px; }
+.special-coverage-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+.special-coverage-card {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid #e1d3b5;
+  border-radius: 10px;
+  background: #fffdf8;
+  box-shadow: 0 3px 9px #4b2c0d0a;
+  transition: transform .18s ease, box-shadow .18s ease;
+}
+.special-coverage-card:hover { transform: translateY(-2px); box-shadow: 0 7px 17px #4b2c0d18; }
+.special-coverage-image {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  background: #eee4d1;
+}
+.special-coverage-image img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.special-coverage-image > span {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 8px;
+  border-radius: 4px;
+  color: #fff8e9;
+  background: #74131ddd;
+  font-size: 10px;
+  font-weight: 800;
+}
+.special-coverage-copy { padding: 11px 12px 13px; }
+.special-coverage-copy h3 { margin: 0; color: #451d19; font-size: 14px; line-height: 1.55; }
+.special-coverage-copy p { margin: 6px 0; color: #8a765a; font-size: 11px; }
+.special-coverage-copy b { display: inline-flex; align-items: center; gap: 5px; color: #841720; font-size: 11px; }
+.special-coverage-detail-header {
+  display: grid;
+  grid-template-columns: minmax(220px, 38%) minmax(0, 1fr);
+  align-items: center;
+  gap: 22px;
+  margin: 14px 0 26px;
+  padding: 16px;
+  border: 1px solid #dfd1b7;
+  border-radius: 11px;
+  background: #fffefaed;
+}
+.special-coverage-detail-image { aspect-ratio: 16 / 9; overflow: hidden; background: #eee4d1; }
+.special-coverage-detail-image img { width: 100%; height: 100%; object-fit: contain; }
+.special-coverage-detail-header small { display: inline-flex; align-items: center; gap: 6px; color: #9a6e27; font-size: 10px; font-weight: 900; letter-spacing: .12em; }
+.special-coverage-detail-header h1 { margin: 9px 0; color: #591018; font-size: clamp(23px, 3vw, 34px); line-height: 1.35; }
+.special-coverage-detail-header p { margin: 0; color: #776752; font-size: 13px; }
+
+/* Videos and Shorts are intentionally separate content rails. */
+.media-video-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.media-video-card { height: auto; aspect-ratio: 16 / 9; }
+.media-video-card > img { position: absolute; inset: 0; }
+.media-short-card {
+  aspect-ratio: 9 / 16;
+  height: auto;
+  max-height: 300px;
+}
+.shorts-section { margin-top: 24px; }
+.shorts-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  align-items: start;
+  gap: 11px;
+}
+.shorts-grid .media-short-card { width: 100%; }
+.media-short-card > img { object-fit: contain; background: #171313; }
+.media-short-card em { position: absolute; top: 8px; left: 8px; padding: 4px 7px; border-radius: 4px; color: #fff; background: #bd1d2a; font-style: normal; font-size: 9px; font-weight: 900; }
+.media-empty-state { margin-top: 8px; }
+.trending-strip a { cursor: pointer; }
+
+/* E-paper: same-day multiple editions and the older issue archive. */
+.epaper-same-day-list {
+  display: grid;
+  gap: 5px;
+  margin-top: 10px;
+  padding: 10px;
+  border: 1px solid #e7d7b8;
+  border-radius: 7px;
+  background: #fffaf0;
+}
+.epaper-same-day-list > b { color: #78562d; font-size: 10px; }
+.epaper-same-day-list a,
+.paper-archive a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: #78151d;
+  font-size: 11px;
+  line-height: 1.45;
+}
+.epaper-same-day-list a:hover,
+.paper-archive a:hover { color: #b08027; }
+.old-issues {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 10px;
+  padding: 5px 0;
+  border: 0;
+  color: #811720;
+  background: transparent;
+  font-size: 11px;
+  font-weight: 800;
+}
+.paper-archive { display: grid; gap: 8px; padding: 10px; border-top: 1px solid #eadfc8; }
+.reader-issue-links { display: flex; flex-wrap: wrap; gap: 7px; padding: 12px 0 2px; }
+.reader-issue-links a { padding: 6px 9px; border: 1px solid #d8c49b; border-radius: 6px; color: #78121a; background: #fffdf8; font-size: 11px; }
+.reader-issue-links a.active { color: #fff8e9; border-color: #78121a; background: #78121a; }
+.reader-pdf-action { text-align: center; padding: 14px; }
+.reader-pdf-action a { display: inline-flex; align-items: center; gap: 6px; color: #821820; font-size: 12px; font-weight: 800; }
+
+/* Search results and language selector. Google Translate runs only after a
+   visitor chooses a language; the native-looking selector is the visible UI. */
+.language-selector { display: inline-flex; align-items: center; gap: 5px; color: #f5dcaa; }
+.language-selector select {
+  max-width: 105px;
+  border: 0;
+  outline: 0;
+  color: #fff8e9;
+  background: transparent;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.language-selector option { color: #3b241d; background: #fffdf8; }
+.google-translate-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.goog-te-banner-frame.skiptranslate,
+.goog-te-gadget,
+#goog-gt-tt,
+.goog-tooltip,
+.goog-tooltip:hover { display: none !important; }
+body { top: 0 !important; }
+.goog-text-highlight { background: transparent !important; box-shadow: none !important; }
+.public-search-form {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  max-width: 680px;
+  margin: 16px auto 0;
+  padding: 9px 12px;
+  border: 1px solid #d9c99f;
+  border-radius: 8px;
+  background: #fffdf8;
+  color: #8a6b3d;
+}
+.public-search-form input { flex: 1; min-width: 0; border: 0; outline: 0; color: #3d2a20; background: transparent; }
+.public-search-form button { padding: 7px 13px; border: 0; border-radius: 5px; color: #fff8e9; background: #74131b; font-size: 12px; font-weight: 800; }
+.search-results a { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.search-results a span { display: grid; gap: 3px; }
+.search-results a small { color: #9a702f; font-size: 10px; }
+.search-results > p { margin: 8px 2px; color: #806b4f; font-size: 12px; }
+
+@media (max-width: 1100px) {
+  .special-coverage-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .shorts-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (max-width: 850px) {
+  .article-title-rich { margin-inline: 15px; font-size: clamp(24px, 5.5vw, 34px); }
+  .article-reporter-top { margin-inline: 15px; }
+  .article-cover { padding-inline: 12px; }
+  .special-coverage-detail-header { grid-template-columns: 1fr; }
+  .shorts-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+  .hero-carousel { min-height: 205px; }
+  .hero-image { object-fit: contain; }
+  .news-card-image { height: auto; aspect-ratio: 16 / 9; }
+  .article-cover img { max-height: 250px; }
+  .article-body table.news-content-columns,
+  .article-body table { border-spacing: 5px 0; }
+  .article-body table.news-content-columns td,
+  .article-body table td { padding: 7px; font-size: 12px; }
+  .special-coverage-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .special-coverage-copy { padding: 8px; }
+  .special-coverage-copy h3 { font-size: 12px; }
+  .shorts-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+  .media-video-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .language-selector select { max-width: 78px; font-size: 10px; }
+  .article-reporter-top { font-size: 11px; }
+  .article-title-rich { font-size: 24px; line-height: 1.45; }
+  .article-title-rich p { display: inline; }
+  .public-search-form { margin-inline: 10px; }
+}
+
+
+/* Rich CMS headlines and summaries are rendered inline without losing the
+   existing Shah Times typography or layout. */
+.hero-title-rich {
+  color: inherit;
+  font-size: clamp(22px, 3vw, 34px);
+  font-weight: 900;
+  line-height: 1.35;
+  text-shadow: 0 2px 12px #160b0b88;
+}
+.hero-summary-rich {
+  color: inherit;
+  font-size: 14px;
+  line-height: 1.7;
+}
+.news-card-summary {
+  margin: 7px 0 10px;
+  color: #716354;
+  font-size: 12px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.news-card-summary a { color: #7b1821; text-decoration: underline; }
+.news-card-summary strong, .news-card-summary b { font-weight: 800; }
+.article-title-rich { overflow-wrap: anywhere; }
+.article-summary-rich { overflow-wrap: anywhere; }

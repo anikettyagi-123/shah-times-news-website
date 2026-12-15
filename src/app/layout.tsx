@@ -1,7 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import "./globals.css";
-import { DEMO_MODE } from "@/lib/demo-news";
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
 
@@ -9,15 +8,15 @@ export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
   title: {
     default: "शाह टाइम्स | सच छुपाता नहीं, छापता है",
-    template: "%s | शाह टाइम्स"
+    template: "%s | शाह टाइम्स",
   },
   description: "पश्चिमी उत्तर प्रदेश की हिंदी समाचार आवाज़। मुजफ्फरनगर, उत्तर प्रदेश, देश, राजनीति, शिक्षा, कृषि, व्यापार, खेल और जनहित की खबरें।",
   applicationName: "शाह टाइम्स",
   category: "news",
   robots: {
-    index: !DEMO_MODE,
+    index: true,
     follow: true,
-    googleBot: { index: !DEMO_MODE, follow: true, "max-image-preview": "large", "max-snippet": -1, "max-video-preview": -1 }
+    googleBot: { index: true, follow: true, "max-image-preview": "large", "max-snippet": -1, "max-video-preview": -1 },
   },
   creator: "शाह टाइम्स",
   publisher: "शाह टाइम्स",
@@ -28,20 +27,20 @@ export const metadata: Metadata = {
     siteName: "शाह टाइम्स",
     title: "शाह टाइम्स | सच छुपाता नहीं, छापता है",
     description: "पश्चिमी उत्तर प्रदेश की हिंदी समाचार आवाज़।",
-    images: [{ url: "/images/shah-times-logo.webp", alt: "शाह टाइम्स" }]
+    images: [{ url: "/images/shah-times-logo.webp", alt: "शाह टाइम्स" }],
   },
   twitter: {
     card: "summary_large_image",
     title: "शाह टाइम्स",
     description: "सच छुपाता नहीं, छापता है।",
-    images: ["/images/shah-times-logo.webp"]
-  }
+    images: ["/images/shah-times-logo.webp"],
+  },
 };
 
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#790e16"
+  themeColor: "#790e16",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
