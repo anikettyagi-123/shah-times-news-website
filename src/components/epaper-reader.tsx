@@ -1,95 +1,279 @@
- "use client";
+"use client";
 
 import { useMemo, useState } from "react";
-import { ArrowLeft, ArrowRight, X, ZoomIn, Newspaper } from "lucide-react";
+import {
+  ArrowLeft, ArrowUpRight, CalendarDays, FileText, Newspaper, X,
+  Layers3,
+} from "lucide-react";
 import Link from "next/link";
-import type { PublicClipping, PublicEpaperBundle } from "@/lib/epaper-public";
+import type { PublicClipping, PublicEpaper, PublicEpaperBundle, PublicEpaperPage } from "@/lib/epaper-public";
+import { SafeImage } from "@/components/safe-image";
+import { EpaperPdfCanvas } from "@/components/epaper-pdf-canvas";
+import { ShareLinks } from "@/components/share-links";
+
+function IssueCard({ issue }: { issue: PublicEpaper }) {
+  const clippingMode = issue.mode === "clipping";
+  return (
+    <Link
+      href={`/epaper?id=${encodeURIComponent(issue.id)}`}
+      className="reader-issue-card"
+      aria-label={`${issue.title}, ${clippingMode ? "पृष्ठवार ई-पेपर खोलें" : "PDF खोलें"}`}
+    >
+      <div className="reader-issue-cover">
+        {issue.coverUrl ? (
+          <SafeImage src={issue.coverUrl} alt={`${issue.title} का पहला पृष्ठ`} />
+        ) : (
+          <EpaperPdfCanvas
+            url={issue.pdfUrl}
+            pageNumber={1}
+            className="reader-issue-pdf-canvas"
+            label={`${issue.title} का कवर`}
+          />
+        )}
+        <span className={`reader-issue-mode ${clippingMode ? "is-clipping" : ""}`}>
+          {clippingMode ? <Layers3 size={12} /> : <FileText size={12} />}
+          {clippingMode ? "पृष्ठवार अंक" : "PDF अंक"}
+        </span>
+      </div>
+      <div className="reader-issue-copy">
+        <small><CalendarDays size={12} /> {issue.dateLabel}</small>
+        <strong>{issue.title}</strong>
+        <span>{clippingMode ? "पृष्ठ और खबर की कटिंग देखें" : "पूरा अखबार PDF में पढ़ें"}</span>
+        <b>अंक खोलें <ArrowUpRight size={14} /></b>
+      </div>
+    </Link>
+  );
+}
+
+function hasUsableClipBounds(clip: PublicClipping): boolean {
+  return (
+    clip.x >= 0 && clip.y >= 0 &&
+    clip.width > 0 && clip.height > 0 &&
+    clip.x + clip.width <= 1.01 &&
+    clip.y + clip.height <= 1.01
+  );
+}
+
+function PageWithClipHotspots({
+  page,
+  pdfUrl,
+  onSelect,
+}: {
+  page: PublicEpaperPage;
+  pdfUrl: string;
+  onSelect: (clip: PublicClipping) => void;
+}) {
+  const positioned = page.clippings.filter(hasUsableClipBounds);
+
+  return (
+    <section className="reader-paper-page" aria-label={`अखबार का पृष्ठ ${page.pageNumber}`}>
+      <div className="reader-paper-page-heading">
+        <strong>पृष्ठ {page.pageNumber}</strong>
+        <span>{page.clippings.length} खास खबरें</span>
+      </div>
+
+      <div className="reader-paper-canvas">
+          {page.imageUrl ? (
+            <SafeImage
+              src={page.imageUrl}
+              alt={`शाह टाइम्स ई-पेपर का पृष्ठ ${page.pageNumber}`}
+              className="reader-paper-full-page-image"
+            />
+          ) : (
+            <EpaperPdfCanvas
+              url={pdfUrl}
+              pageNumber={page.pageNumber}
+              className="reader-page-pdf-canvas"
+              label={`शाह टाइम्स ई-पेपर पृष्ठ`}
+            />
+          )}
+          {positioned.map((clip) => (
+            <button
+              type="button"
+              key={`${clip.pageId}-${clip.id}`}
+              className="reader-paper-clip-hotspot"
+              style={{
+                left: `${clip.x * 100}%`,
+                top: `${clip.y * 100}%`,
+                width: `${clip.width * 100}%`,
+                height: `${clip.height * 100}%`,
+              }}
+              title={`${clip.title} खोलें`}
+              aria-label={`${clip.title} खोलें`}
+              onClick={() => onSelect(clip)}
+            >
+              <span className="sr-only">{clip.title}</span>
+            </button>
+          ))}
+      </div>
+
+    </section>
+  );
+}
 
 export default function EpaperReader({
   bundle,
+  initialEditionId = "",
   initialPageNumber = 1,
   initialClipId = "",
 }: {
   bundle: PublicEpaperBundle;
+  initialEditionId?: string;
   initialPageNumber?: number;
   initialClipId?: string;
 }) {
-  const firstPageIndex = bundle.pages.findIndex((page) => page.pageNumber === initialPageNumber);
-  const [pageIndex, setPageIndex] = useState(firstPageIndex >= 0 ? firstPageIndex : 0);
+  const paper = bundle.latest;
   const [selected, setSelected] = useState<PublicClipping | null>(
-    initialClipId ? bundle.clippings.find((clip) => clip.id === initialClipId) ?? null : null
+    initialClipId
+      ? bundle.clippings.find((clip) => clip.id === initialClipId && clip.pageNumber === initialPageNumber)
+        ?? bundle.clippings.find((clip) => clip.id === initialClipId)
+        ?? null
+      : null,
   );
-  const page = bundle.pages[pageIndex];
-  const pageClips = useMemo(() => page?.clippings ?? [], [page]);
-  const move = (delta: number) => setPageIndex((current) => Math.max(0, Math.min(bundle.pages.length - 1, current + delta)));
+  const pageNumber = Number.isFinite(initialPageNumber) && initialPageNumber > 0
+    ? Math.floor(initialPageNumber)
+    : 1;
+  const showingEdition = Boolean(initialEditionId && paper?.id === initialEditionId);
+  const pagesWithContent = useMemo(
+    () => bundle.pages.filter((page) => page.imageUrl || page.clippings.length > 0),
+    [bundle.pages],
+  );
+
+  function chooseDate(dateKey: string) {
+    window.location.assign(`/epaper?date=${encodeURIComponent(dateKey)}`);
+  }
 
   return (
     <main className="epaper-reader-page">
       <div className="epaper-reader-top">
-        <Link href="/" className="reader-back"><ArrowLeft size={16}/> मुख्य पृष्ठ</Link>
-        <div><Newspaper size={20}/><strong>{bundle.latest?.title ?? "शाह टाइम्स ई-पेपर"}</strong></div>
-        <span>{page ? `पृष्ठ ${page.pageNumber}` : bundle.latest?.dateLabel ?? "ई-पेपर"}</span>
+        <Link href="/" className="reader-back"><ArrowLeft size={16} /> मुख्य पृष्ठ</Link>
+        <div><Newspaper size={20} /><strong>शाह टाइम्स ई-पेपर संग्रह</strong></div>
+        <span>{showingEdition && paper ? paper.dateLabel : paper?.dateLabel ?? "ई-पेपर"}</span>
       </div>
 
-      {bundle.pages.length ? (
+      {paper ? (
         <>
-          <div className="reader-issue-links">
-            {bundle.currentDayIssues.map((issue) => (
-              <Link key={issue.id} href={`/epaper?id=${issue.id}`} className={issue.id === bundle.latest?.id ? "active" : ""}>{issue.title}</Link>
-            ))}
-            {bundle.archive.slice(0, 8).map((issue) => (
-              <Link key={issue.id} href={`/epaper?id=${issue.id}`}>{issue.dateLabel}</Link>
-            ))}
-          </div>
-          <div className="reader-toolbar">
-            <button onClick={() => move(-1)} disabled={pageIndex === 0}><ArrowLeft size={16}/> पिछला पृष्ठ</button>
-            <span>{pageIndex + 1} / {bundle.pages.length}</span>
-            <button onClick={() => move(1)} disabled={pageIndex >= bundle.pages.length - 1}>अगला पृष्ठ <ArrowRight size={16}/></button>
-          </div>
-          <div className="reader-layout">
-            <section className="reader-paper-wrap">
-              <div className="reader-paper">
-                <img src={page?.imageUrl} alt={`शाह टाइम्स पृष्ठ ${page?.pageNumber ?? ""}`} />
-                {pageClips.filter((clip) => clip.width > 0 && clip.height > 0).map((clip) => (
-                  <button
-                    key={clip.id}
-                    className="reader-hotspot"
-                    style={{ left: `${clip.x * 100}%`, top: `${clip.y * 100}%`, width: `${clip.width * 100}%`, height: `${clip.height * 100}%` }}
-                    onClick={() => setSelected(clip)}
-                    aria-label={`${clip.title} पढ़ें`}
-                    title={clip.title}
-                  ><span>{clip.title}</span></button>
-                ))}
+          {!showingEdition && (
+            <>
+              <div className="reader-date-toolbar">
+                <label htmlFor="epaper-date"><CalendarDays size={16} /> तारीख़ चुनें</label>
+                <select
+                  id="epaper-date"
+                  value={paper.dateKey}
+                  onChange={(event) => chooseDate(event.target.value)}
+                >
+                  {bundle.availableDates.map((group) => (
+                    <option value={group.dateKey} key={group.dateKey}>{group.dateLabel}</option>
+                  ))}
+                </select>
+                <span>तारीख़ के अनुसार प्रकाशित सभी अंक नीचे देखें।</span>
               </div>
-              <p className="reader-hint">अखबार में हाइलाइट किए गए समाचार पर क्लिक करके पूरी कटिंग पढ़ें।</p>
+
+              <section className="reader-issues-section">
+                <div className="reader-issues-heading">
+                  <div>
+                    <small>शाह टाइम्स • ई-पेपर संग्रह</small>
+                    <h1>{paper.dateLabel} के सभी प्रकाशित अंक</h1>
+                  </div>
+                  <span>{bundle.currentDayIssues.length} अंक</span>
+                </div>
+                {bundle.currentDayIssues.length > 0 ? (
+                  <div className="reader-issue-grid">
+                    {bundle.currentDayIssues.map((issue) => <IssueCard key={issue.id} issue={issue} />)}
+                  </div>
+                ) : (
+                  <div className="reader-state">इस तारीख़ के लिए कोई प्रकाशित अंक उपलब्ध नहीं है।</div>
+                )}
+              </section>
+            </>
+          )}
+
+          {showingEdition && (
+            <section className="reader-selected-edition">
+              <div className="reader-selected-heading">
+                <div>
+                  <small>{paper.dateLabel} · {paper.mode === "clipping" ? "पृष्ठवार ई-पेपर" : "PDF संस्करण"}</small>
+                  <h2>{paper.title}</h2>
+                </div>
+                <Link href={`/epaper?date=${encodeURIComponent(paper.dateKey)}`} className="reader-back-to-issues">
+                  <ArrowLeft size={14} /> दूसरे अंक देखें
+                </Link>
+              </div>
+
+              {paper.mode === "clipping" ? (
+                <section className="reader-page-mode">
+                  <div className="reader-mode-heading">
+                    <Layers3 size={18} />
+                    <div>
+                      <strong>पूरा अखबार · पृष्ठवार</strong>
+                      <span>अखबार के पृष्ठ पर दिखाई देने वाली कटिंग चुनकर पूरी खबर खोलें।</span>
+                    </div>
+                  </div>
+                  {pagesWithContent.length > 0 ? (
+                    <div className="reader-paper-pages">
+                      {pagesWithContent.map((page) => (
+                        <PageWithClipHotspots
+                          key={page.id}
+                          page={page}
+                          pdfUrl={paper.pdfUrl}
+                          onSelect={setSelected}
+                        />
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="reader-state">
+                      <b>इस अंक के पृष्ठ अभी उपलब्ध नहीं हैं।</b>
+                      <p>कृपया CMS में पृष्ठ और उनकी कटिंग प्रकाशित होने की पुष्टि करें।</p>
+                      <a href={paper.pdfUrl} target="_blank" rel="noopener noreferrer">मूल PDF खोलें <ArrowUpRight size={14} /></a>
+                    </div>
+                  )}
+                </section>
+              ) : (
+                <section className="reader-pdf-section">
+                  <div className="reader-section-heading">
+                    <div><FileText size={18} /><strong>{paper.dateLabel} का पूरा PDF अखबार</strong></div>
+                    <a href={paper.pdfUrl} target="_blank" rel="noopener noreferrer">PDF नए टैब में खोलें <ArrowUpRight size={14} /></a>
+                  </div>
+                  <div className="reader-pdf-frame reader-pdf-frame-full">
+                    <iframe
+                      src={`${paper.pdfUrl}#toolbar=1&navpanes=0&view=FitH&page=${pageNumber}`}
+                      title={`${paper.title} PDF`}
+                      loading="eager"
+                      allow="fullscreen"
+                    />
+                  </div>
+                </section>
+              )}
+
+              <div className="reader-share-block">
+                <strong>इस ई-पेपर को साझा करें</strong>
+                <ShareLinks
+                  path={`/epaper?id=${encodeURIComponent(paper.id)}`}
+                  title={`${paper.title} · ${paper.dateLabel}`}
+                  label="ई-पेपर साझा करें"
+                />
+              </div>
             </section>
-            <aside className="reader-clips">
-              <h2>इस पृष्ठ की खबरें</h2>
-              {pageClips.length ? pageClips.map((clip) => (
-                <button key={clip.id} onClick={() => setSelected(clip)} className="reader-clip-item">
-                  <img src={clip.imageUrl} alt=""/><span>{clip.title}</span><ZoomIn size={15}/>
-                </button>
-              )) : <p>इस पृष्ठ के लिए कोई कटिंग उपलब्ध नहीं है।</p>}
-            </aside>
-          </div>
+          )}
         </>
       ) : (
         <div className="reader-state">
-          <b>इस ई-पेपर के पृष्ठ पूर्वावलोकन अभी उपलब्ध नहीं हैं।</b>
-          <p>CMS में E-paper के Do Clipping सेक्शन से पृष्ठ पर clipping बनाकर Save Page &amp; Clippings करें।</p>
-          {bundle.latest?.pdfUrl && <a href={bundle.latest.pdfUrl} target="_blank" rel="noreferrer">पूरा PDF खोलें</a>}
+          <b>अभी कोई प्रकाशित ई-पेपर उपलब्ध नहीं है।</b>
+          <p>नया अंक प्रकाशित होने पर यहां दिखाई देगा।</p>
+          <Link href="/">मुख्य पृष्ठ पर लौटें</Link>
         </div>
       )}
 
-      {bundle.latest?.pdfUrl && (
-        <div className="reader-pdf-action"><a href={bundle.latest.pdfUrl} target="_blank" rel="noreferrer">पूरा अखबार PDF में पढ़ें <ArrowRight size={14}/></a></div>
-      )}
-
-      {selected && (
-        <div className="clip-modal" role="dialog" aria-modal="true" onClick={() => setSelected(null)}>
+      {selected && showingEdition && paper?.mode === "clipping" && (
+        <div className="clip-modal" role="dialog" aria-modal="true" aria-label={selected.title} onClick={() => setSelected(null)}>
           <div className="clip-modal-card" onClick={(event) => event.stopPropagation()}>
-            <div><strong>{selected.title}</strong><button onClick={() => setSelected(null)} aria-label="बंद करें"><X size={20}/></button></div>
-            <img src={selected.imageUrl} alt={selected.title}/>
+            <div>
+              <strong>{selected.title}</strong>
+              <button type="button" onClick={() => setSelected(null)} aria-label="बंद करें"><X size={20} /></button>
+            </div>
+            <img src={selected.imageUrl} alt={selected.title} />
+            <p>शाह टाइम्स ई-पेपर · {paper.dateLabel} · पृष्ठ {selected.pageNumber}</p>
+            <button type="button" className="clip-modal-close" onClick={() => setSelected(null)}>अखबार पर वापस जाएं</button>
           </div>
         </div>
       )}

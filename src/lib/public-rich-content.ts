@@ -135,8 +135,22 @@ export function richTextFallback(value: string): string {
 /** Sanitized inline-friendly markup for headlines and compact summaries. */
 export function richInlineHtml(input: string, fallback: string): string {
   const html = sanitizeNewsHtml(input || richTextFallback(fallback));
+
+  // A title is rendered inside inline phrasing content (usually an <a> inside
+  // an <h3>). The CMS editor can save one or several paragraph/block wrappers
+  // in titleHtml. Leaving those tags in place makes the browser's HTML parser
+  // repair the server markup before React hydrates it, causing a mismatch.
+  // Keep safe inline formatting, but flatten every block boundary to a space.
   return html
-    .replace(/^\s*<p>/i, "")
-    .replace(/<\/p>\s*$/i, "")
-    .replace(/<br\s*\/?\s*>/gi, " ");
+    .replace(/<\/?(?:p|div|h[1-6]|ul|ol|li|blockquote|table|tbody|tr|td)\b[^>]*>/gi, " ")
+    .replace(/<br\s*\/?\s*>/gi, " ")
+    // Headlines already sit inside a Next.js Link. Remove nested links and
+    // decorative images while keeping their readable text.
+    .replace(/<\/?a\b[^>]*>/gi, " ")
+    .replace(/<img\b[^>]*>/gi, " ")
+    .replace(/<\/?(?:script|style)\b[^>]*>/gi, "")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/[\r\n\t]+/g, " ")
+    .replace(/\s{2,}/g, " ")
+    .trim();
 }

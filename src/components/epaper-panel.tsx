@@ -1,85 +1,71 @@
 "use client";
 
-import { useState } from "react";
 import {
-  CalendarDays, FileText, ArrowUpRight, Newspaper, ChevronDown, ChevronUp
+  CalendarDays, FileText, ArrowUpRight, Newspaper,
 } from "lucide-react";
 import type { PublicEpaperBundle } from "@/lib/epaper-public";
 import { SafeImage } from "@/components/safe-image";
+import { EpaperPdfCanvas } from "@/components/epaper-pdf-canvas";
 
 export function EpaperPanel({ bundle }: { bundle: PublicEpaperBundle }) {
-  const [showArchive, setShowArchive] = useState(false);
   const paper = bundle.latest;
-  const currentIssues = bundle.currentDayIssues;
 
   return (
     <section className="rail-card epaper-card" id="epaper">
       <div className="rail-heading">
         <Newspaper size={20} />
-        <h2>आज का ई-पेपर</h2>
+        <h2>ई-पेपर</h2>
       </div>
 
       <div className="epaper-body">
-        <div className="paper-preview">
-          {paper?.coverUrl ? (
-            <SafeImage src={paper.coverUrl} alt={`${paper.title} का पहला पृष्ठ`} />
-          ) : paper?.pdfUrl ? (
-            <div className="paper-placeholder">
-              <b>शाह टाइम्स</b><span>दैनिक समाचार पत्र</span><i /><i /><i /><div><i /><i /><i /></div><i /><i /><small>सच छुपाता नहीं, छापता है</small>
-            </div>
+        <a
+          className={`paper-preview${paper ? " paper-preview-clickable" : ""}`}
+          href={paper ? "/epaper" : undefined}
+          aria-label={paper ? `${paper.title} पढ़ें` : "ई-पेपर"}
+        >
+          {paper ? (
+            paper.coverUrl ? (
+              <SafeImage src={paper.coverUrl} alt={`${paper.title} का पहला पृष्ठ`} />
+            ) : (
+              <EpaperPdfCanvas
+                url={paper.pdfUrl}
+                pageNumber={1}
+                className="epaper-home-pdf-cover"
+                label="नवीनतम ई-पेपर का पहला पृष्ठ"
+              />
+            )
           ) : (
-            <div className="paper-placeholder"><b>शाह टाइम्स</b><span>दैनिक समाचार पत्र</span><i /><i /><i /><div><i /><i /><i /></div><i /><i /><small>सच छुपाता नहीं, छापता है</small></div>
+            <div className="paper-placeholder">
+              <b>शाह टाइम्स</b>
+              <span>दैनिक समाचार पत्र</span>
+              <i /><i /><i />
+              <div><i /><i /><i /></div>
+              <i /><i />
+              <small>सच छुपाता नहीं, छापता है</small>
+            </div>
           )}
-        </div>
+          {paper && <span className="paper-preview-open">पढ़ें</span>}
+        </a>
 
         <div className="epaper-info">
           {paper ? (
             <>
-              <small><CalendarDays size={13} /> दिनांक: {paper.dateLabel}</small>
+              <small><CalendarDays size={13} /> नवीनतम उपलब्ध अंक · {paper.dateLabel}</small>
               <strong>{paper.title}</strong>
-              {paper.pdfUrl ? (
-                <a className="paper-read-button" href={`/epaper?id=${paper.id}`}>
-                  <FileText size={15} /> ई-पेपर पढ़ें <ArrowUpRight size={13} />
-                </a>
-              ) : <small>PDF लिंक उपलब्ध नहीं है</small>}
+              <span className="epaper-home-copy">पूरा अखबार पढ़ें और पुराने अंकों के लिए तारीख़ चुनें।</span>
+              <a className="paper-read-button" href="/epaper">
+                <FileText size={15} /> ई-पेपर पढ़ें <ArrowUpRight size={13} />
+              </a>
             </>
           ) : (
             <>
               <small><CalendarDays size={13} /> नया अंक</small>
               <strong>अभी कोई प्रकाशित ई-पेपर उपलब्ध नहीं है।</strong>
-              <span className="epaper-empty-note">नया अंक प्रकाशित होने पर यहां दिखेगा।</span>
+              <span className="epaper-empty-note">नया अंक प्रकाशित होने पर यहां दिखाई देगा।</span>
             </>
           )}
         </div>
       </div>
-
-      {currentIssues.length > 1 && (
-        <div className="epaper-same-day-list">
-          <b>{paper?.dateLabel} के सभी अंक</b>
-          {currentIssues.map((item) => (
-            <a href={`/epaper?id=${item.id}`} key={item.id}>
-              <span>{item.title}</span><ArrowUpRight size={13} />
-            </a>
-          ))}
-        </div>
-      )}
-
-      {bundle.archive.length > 0 && (
-        <button className="old-issues" onClick={() => setShowArchive((value) => !value)} aria-expanded={showArchive}>
-          {showArchive ? "पुराने अंक छिपाएं" : `पुराने अंक देखें (${bundle.archive.length})`}
-          {showArchive ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
-        </button>
-      )}
-
-      {showArchive && bundle.archive.length > 0 && (
-        <div className="paper-archive">
-          {bundle.archive.map((item) => (
-            <a key={item.id} href={`/epaper?id=${item.id}`}>
-              <span>{item.dateLabel} · {item.title}</span><ArrowUpRight size={12} />
-            </a>
-          ))}
-        </div>
-      )}
     </section>
   );
 }

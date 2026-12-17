@@ -308,7 +308,9 @@ async function getPublicMedia(name: "videos" | "shorts", kind: "video" | "short"
       id: doc.id,
       title: asString(data.title, kind === "short" ? "शाह टाइम्स शॉर्ट्स" : "शाह टाइम्स वीडियो"),
       kind,
-      youtubeUrl: asString(data.youtubeUrl) || (videoId ? `https://www.youtube.com/watch?v=${videoId}` : ""),
+      youtubeUrl: asString(data.youtubeUrl) || (videoId
+        ? `https://www.youtube.com/${kind === "short" ? "shorts" : "watch?v="}${videoId}`
+        : ""),
       youtubeVideoId: videoId,
       thumbnailUrl: asString(data.thumbnailUrl) || (videoId ? `https://img.youtube.com/vi/${videoId}/hqdefault.jpg` : ""),
       createdAt: isoDate(data.createdAt),
@@ -343,8 +345,52 @@ function countTags(news: PublicNewsItem[]): string[] {
   return [...counts.entries()]
     .filter(([, count]) => count > 0)
     .sort((a, b) => b[1] - a[1])
-    .map(([tag]) => tag)
-    .slice(0, 14);
+    .map(([tag]) => tag);
+}
+
+
+/** Tags with these editorial roles are shown in their own homepage sections,
+ * not repeated in the general topic-navigation strip. */
+export function isEditorialReservedTag(tag: string): boolean {
+  const value = tag.normalize("NFKC").replace(/[\s\p{P}\p{S}]+/gu, "").toLocaleLowerCase("hi-IN");
+  return /ताज़ाख़?बर|ताजाख़?बर|मुख्यख़?बर|मुख्यसमाचार/.test(value);
+}
+
+export function isMainHeadlineTag(tag: string): boolean {
+  const value = tag.normalize("NFKC").replace(/[\s\p{P}\p{S}]+/gu, "").toLocaleLowerCase("hi-IN");
+  return /मुख्यख़?बर|मुख्यसमाचार/.test(value);
+}
+
+export function normalizeRouteSlug(value: string): string {
+  let decoded = value;
+  // Next route params are normally decoded already; tolerate URLs that were
+  // encoded more than once by older links without throwing on malformed input.
+  for (let index = 0; index < 2; index += 1) {
+    try {
+      const next = decodeURIComponent(decoded);
+      if (next === decoded) break;
+      decoded = next;
+    } catch {
+      break;
+    }
+  }
+  return slugifyCategory(decoded);
+}
+
+export function resolveTagName(tags: string[], routeSlug: string): string | null {
+  const target = normalizeRouteSlug(routeSlug);
+  return tags.find((tag) => normalizeRouteSlug(tag) === target) ?? null;
+}
+
+export function tagHref(tag: string): string {
+  return `/tag/${encodeURIComponent(slugifyCategory(tag))}`;
+}
+
+export function getTagStories(news: PublicNewsItem[], tag: string): PublicNewsItem[] {
+  const key = slugifyCategory(tag);
+  return news
+    .filter((story) => story.tags.some((item) => slugifyCategory(item) === key))
+    .sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
 }
 
 export function attachCategorySlugs(news: PublicNewsItem[], categories: PublicCategory[]): PublicNewsItem[] {
@@ -391,7 +437,9 @@ export function getCategoryStories(news: PublicNewsItem[], category: PublicCateg
 }
 
 export function getNewsBySlug(news: PublicNewsItem[], slug: string): PublicNewsItem | null {
-  return news.find((story) => story.slug === slug) ?? null;
+  let decoded = slug;
+  try { decoded = decodeURIComponent(slug); } catch { /* use the raw route param */ }
+  return news.find((story) => story.slug === decoded || story.slug === slug) ?? null;
 }
 
 export function formatHindiDate(dateString: string): string {

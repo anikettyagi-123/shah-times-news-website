@@ -35,7 +35,7 @@ export default async function HomePage() {
       console.error("Homepage Firebase content is unavailable. Check the public Firebase configuration and Firestore rules.", error);
       return emptyData;
     }),
-    getPublicEpaperBundle(),
+    getPublicEpaperBundle(undefined, true),
   ]);
 
   return <Homepage {...siteData} epaperBundle={epaperBundle} />;

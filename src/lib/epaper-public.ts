@@ -1,5 +1,7 @@
 import {
   collection,
+  doc,
+  getDoc,
   getDocs,
   limit,
   query,
@@ -17,7 +19,14 @@ export type PublicEpaper = {
   dateKey: string;
   dateLabel: string;
   coverUrl: string | null;
-  mode: string;
+  /** `upload` = PDF-only; `clipping` = page previews with selectable clipping regions. */
+  mode: "upload" | "clipping";
+};
+
+export type PublicEpaperDateGroup = {
+  dateKey: string;
+  dateLabel: string;
+  editions: PublicEpaper[];
 };
 
 export type PublicClipping = {
@@ -31,6 +40,9 @@ export type PublicClipping = {
   y: number;
   width: number;
   height: number;
+  editionId?: string;
+  editionTitle?: string;
+  editionDateLabel?: string;
 };
 
 export type PublicEpaperPage = {
@@ -40,17 +52,26 @@ export type PublicEpaperPage = {
   clippings: PublicClipping[];
 };
 
+export type PublicEpaperClippingGroup = {
+  edition: PublicEpaper;
+  clippings: PublicClipping[];
+};
+
 export type PublicEpaperBundle = {
   latest: PublicEpaper | null;
   currentDayIssues: PublicEpaper[];
   archive: PublicEpaper[];
+  availableDates: PublicEpaperDateGroup[];
   clippings: PublicClipping[];
+  /** First-page clippings grouped by the two most recent clipping-mode editions. */
+  homeClippingGroups: PublicEpaperClippingGroup[];
+  /** Flattened compatibility field for older components. */
+  homeClippings: PublicClipping[];
   pages: PublicEpaperPage[];
 };
 
 function toDate(value: unknown): Date | null {
   if (value && typeof value === "object" && "toDate" in value) {
-    // Keep the method bound to its Firestore Timestamp instance.
     const timestamp = value as { toDate?: () => Date };
     if (typeof timestamp.toDate === "function") {
       try {
@@ -61,14 +82,11 @@ function toDate(value: unknown): Date | null {
       }
     }
   }
-
   if (value instanceof Date && !Number.isNaN(value.getTime())) return value;
-
   if (typeof value === "string" || typeof value === "number") {
     const parsed = new Date(value);
     if (!Number.isNaN(parsed.getTime())) return parsed;
   }
-
   return null;
 }
 
@@ -87,6 +105,10 @@ function indiaDateKey(date: Date): string {
   return `${get("year")}-${get("month")}-${get("day")}`;
 }
 
+function todayIndiaDateKey(): string {
+  return indiaDateKey(new Date());
+}
+
 function indiaDateLabel(dateKey: string): string {
   const date = new Date(`${dateKey}T12:00:00+05:30`);
   return new Intl.DateTimeFormat("hi-IN", {
@@ -97,31 +119,138 @@ function indiaDateLabel(dateKey: string): string {
   }).format(date);
 }
 
-function serializeEdition(doc: QueryDocumentSnapshot<DocumentData>): PublicEpaper | null {
-  const data = doc.data();
-  const pdfUrl = typeof data.pdfUrl === "string" ? data.pdfUrl : "";
-  if (!pdfUrl) return null;
+function stringValue(value: unknown): string {
+  return typeof value === "string" ? value : "";
+}
 
-  // Older editions may not have createdAt. Try the other stored editorial
-  // timestamps before skipping an edition with no reliable date at all.
+function imageFromPageData(data: DocumentData): string {
+  const candidate =
+    data.previewUrl ??
+    data.pageImageUrl ??
+    data.pageImage ??
+    data.previewImageUrl ??
+    data.imageUrl ??
+    data.image ??
+    data.pageUrl;
+  return typeof candidate === "string" && candidate.startsWith("https://") ? candidate : "";
+}
+
+function serializeEdition(docSnapshot: QueryDocumentSnapshot<DocumentData>): PublicEpaper | null {
+  const data = docSnapshot.data();
+  const pdfUrl = stringValue(data.pdfUrl);
+  if (!pdfUrl.startsWith("https://")) return null;
+
+  // CMS timestamps are authoritative. Never replace a missing upload date with today's date.
   const createdAt =
     toDate(data.createdAt) ??
     toDate(data.publishedAt) ??
     toDate(data.updatedAt);
 
   if (!createdAt) return null;
-
   const dateKey = indiaDateKey(createdAt);
+  const rawMode = stringValue(data.mode).toLowerCase();
+
   return {
-    id: doc.id,
-    title: typeof data.title === "string" ? data.title : "शाह टाइम्स ई-पेपर",
+    id: docSnapshot.id,
+    title: stringValue(data.title) || "शाह टाइम्स ई-पेपर",
     pdfUrl,
     publishedAt: createdAt.toISOString(),
     dateKey,
     dateLabel: indiaDateLabel(dateKey),
-    coverUrl: null,
-    mode: typeof data.mode === "string" ? data.mode : "upload",
+    coverUrl:
+      stringValue(data.coverUrl) ||
+      stringValue(data.coverImageUrl) ||
+      stringValue(data.thumbnailUrl) ||
+      null,
+    mode: rawMode === "clipping" ? "clipping" : "upload",
   };
+}
+
+function serializeClipping(
+  docSnapshot: QueryDocumentSnapshot<DocumentData>,
+  pageId: string,
+  pageNumber: number,
+): PublicClipping | null {
+  const data = docSnapshot.data();
+  const imageUrl = data.imageUrl ?? data.clippingUrl ?? data.previewUrl;
+  if (typeof imageUrl !== "string" || !imageUrl.startsWith("https://")) return null;
+  const number = (value: unknown) =>
+    typeof value === "number" && Number.isFinite(value) ? value : 0;
+
+  return {
+    id: docSnapshot.id,
+    pageId,
+    pageNumber,
+    title: stringValue(data.title) || "अखबार की प्रमुख कटिंग",
+    imageUrl,
+    updatedAt: dateToIso(data.updatedAt ?? data.createdAt),
+    x: number(data.x),
+    y: number(data.y),
+    width: number(data.width),
+    height: number(data.height),
+  };
+}
+
+async function getPageClippings(
+  editionId: string,
+  pageId: string,
+  pageNumber: number,
+): Promise<PublicClipping[]> {
+  const db = getPublicDb();
+  try {
+    const clippingSnapshot = await getDocs(query(
+      collection(db, "epapers", editionId, "pages", pageId, "clippings"),
+      limit(30),
+    ));
+    return clippingSnapshot.docs
+      .map((item) => serializeClipping(item, pageId, pageNumber))
+      .filter((item): item is PublicClipping => Boolean(item))
+      .sort((a, b) => Date.parse(a.updatedAt) - Date.parse(b.updatedAt));
+  } catch (error) {
+    console.warn(`Public clippings for ${editionId}/${pageId} could not be read.`, error);
+    return [];
+  }
+}
+
+async function getEditionFirstPage(editionId: string): Promise<PublicEpaperPage | null> {
+  const db = getPublicDb();
+  try {
+    let pageId = "page-1";
+    let pageSnapshot = await getDoc(doc(db, "epapers", editionId, "pages", pageId));
+
+    // Support older page IDs while preferring the CMS's canonical page-1 ID.
+    if (!pageSnapshot.exists()) {
+      const fallback = await getDocs(query(
+        collection(db, "epapers", editionId, "pages"),
+        where("pageNumber", "==", 1),
+        limit(1),
+      ));
+      const fallbackDoc = fallback.docs[0];
+      if (!fallbackDoc) return null;
+      pageId = fallbackDoc.id;
+      const data = fallbackDoc.data();
+      const clippings = await getPageClippings(editionId, pageId, 1);
+      return {
+        id: pageId,
+        pageNumber: 1,
+        imageUrl: imageFromPageData(data),
+        clippings,
+      };
+    }
+
+    const data = pageSnapshot.data();
+    const pageNumber = Number(data.pageNumber ?? 1);
+    const clippings = await getPageClippings(editionId, pageId, Number.isFinite(pageNumber) ? pageNumber : 1);
+    return {
+      id: pageId,
+      pageNumber: Number.isFinite(pageNumber) ? pageNumber : 1,
+      imageUrl: imageFromPageData(data),
+      clippings,
+    };
+  } catch (error) {
+    console.warn(`First page for public e-paper ${editionId} could not be read.`, error);
+    return null;
+  }
 }
 
 async function getEditionPages(editionId: string): Promise<PublicEpaperPage[]> {
@@ -129,56 +258,24 @@ async function getEditionPages(editionId: string): Promise<PublicEpaperPage[]> {
   try {
     const pageSnapshot = await getDocs(query(
       collection(db, "epapers", editionId, "pages"),
-      limit(120)
+      limit(120),
     ));
-    const sortedPages = pageSnapshot.docs.map((doc) => {
-      const data = doc.data();
-      const suffix = Number(doc.id.match(/(\d+)$/)?.[1] ?? 9999);
+
+    const sortedPages = pageSnapshot.docs.map((page) => {
+      const data = page.data();
+      const suffix = Number(page.id.match(/(\d+)$/)?.[1] ?? 9999);
       const pageNumber = Number(data.pageNumber ?? suffix);
-      const pageUrl = data.previewUrl
-        ?? data.pageImageUrl
-        ?? data.pageImage
-        ?? data.previewImageUrl
-        ?? data.imageUrl
-        ?? data.image
-        ?? data.pageUrl;
       return {
-        id: doc.id,
+        id: page.id,
         pageNumber: Number.isFinite(pageNumber) ? pageNumber : 9999,
-        imageUrl: typeof pageUrl === "string" ? pageUrl : "",
+        imageUrl: imageFromPageData(data),
       };
     }).sort((a, b) => a.pageNumber - b.pageNumber);
 
-    return await Promise.all(sortedPages.map(async (page) => {
-      try {
-        const clippingSnapshot = await getDocs(query(
-          collection(db, "epapers", editionId, "pages", page.id, "clippings"),
-          limit(30)
-        ));
-        const clippings: PublicClipping[] = clippingSnapshot.docs.map((doc) => {
-          const data = doc.data();
-          const imageUrl = data.imageUrl ?? data.clippingUrl ?? data.previewUrl;
-          const number = (value: unknown) =>
-            typeof value === "number" && Number.isFinite(value) ? value : 0;
-          return {
-            id: doc.id,
-            pageId: page.id,
-            pageNumber: page.pageNumber,
-            title: typeof data.title === "string" ? data.title : "अखबार की प्रमुख कटिंग",
-            imageUrl: typeof imageUrl === "string" ? imageUrl : "",
-            updatedAt: dateToIso(data.updatedAt ?? data.createdAt),
-            x: number(data.x),
-            y: number(data.y),
-            width: number(data.width),
-            height: number(data.height),
-          };
-        }).filter((item) => item.imageUrl.startsWith("https://"));
-        return { ...page, clippings };
-      } catch (error) {
-        console.warn(`Public clippings for ${editionId}/${page.id} could not be read.`, error);
-        return { ...page, clippings: [] };
-      }
-    }));
+    return await Promise.all(sortedPages.map(async (page) => ({
+      ...page,
+      clippings: await getPageClippings(editionId, page.id, page.pageNumber),
+    })));
   } catch (error) {
     console.warn(`Public e-paper pages for ${editionId} could not be read.`, error);
     return [];
@@ -186,49 +283,147 @@ async function getEditionPages(editionId: string): Promise<PublicEpaperPage[]> {
 }
 
 /**
- * Reads every published edition, groups multiple uploads by their Firestore
- * createdAt date in Asia/Kolkata, and loads clipping/page previews for the
- * selected edition (or the newest edition on the homepage).
+ * Loads published editions and groups them by their Firestore timestamp in
+ * Asia/Kolkata. If today has no edition, the most recent earlier date is used.
  */
-export async function getPublicEpaperBundle(selectedEditionId?: string): Promise<PublicEpaperBundle> {
+export async function getPublicEpaperBundle(
+  selectedEditionId?: string,
+  includeHomepageClippings = false,
+  selectedDateKey?: string,
+): Promise<PublicEpaperBundle> {
+  const empty: PublicEpaperBundle = {
+    latest: null,
+    currentDayIssues: [],
+    archive: [],
+    availableDates: [],
+    clippings: [],
+    homeClippingGroups: [],
+    homeClippings: [],
+    pages: [],
+  };
+
   try {
     const db = getPublicDb();
     const snapshot = await getDocs(query(
       collection(db, "epapers"),
       where("status", "==", "published"),
-      limit(300)
+      limit(300),
     ));
 
+    const todayKey = todayIndiaDateKey();
     const editions = snapshot.docs
       .map(serializeEdition)
       .filter((item): item is PublicEpaper => Boolean(item))
+      .filter((item) => item.dateKey <= todayKey)
       .sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
 
-    if (!editions.length) {
-      return { latest: null, currentDayIssues: [], archive: [], clippings: [], pages: [] };
+    if (!editions.length) return empty;
+
+    const dateMap = new Map<string, PublicEpaper[]>();
+    for (const edition of editions) {
+      const group = dateMap.get(edition.dateKey) ?? [];
+      group.push(edition);
+      dateMap.set(edition.dateKey, group);
     }
 
-    const selected = selectedEditionId
-      ? editions.find((item) => item.id === selectedEditionId) ?? editions[0]
-      : editions[0];
-    const currentDayIssues = editions.filter((item) => item.dateKey === selected.dateKey);
+    const availableDates: PublicEpaperDateGroup[] = [...dateMap.entries()].map(([dateKey, group]) => ({
+      dateKey,
+      dateLabel: indiaDateLabel(dateKey),
+      editions: group,
+    }));
+
+    const validRequestedDate =
+      selectedDateKey && /^\d{4}-\d{2}-\d{2}$/.test(selectedDateKey) && dateMap.has(selectedDateKey)
+        ? selectedDateKey
+        : "";
+    const selected =
+      (selectedEditionId ? editions.find((item) => item.id === selectedEditionId) : null) ??
+      (validRequestedDate ? dateMap.get(validRequestedDate)?.[0] : null) ??
+      editions[0];
+
+    const firstPagePromises = new Map<string, Promise<PublicEpaperPage | null>>();
+    const firstPageFor = (editionId: string) => {
+      let pending = firstPagePromises.get(editionId);
+      if (!pending) {
+        pending = getEditionFirstPage(editionId);
+        firstPagePromises.set(editionId, pending);
+      }
+      return pending;
+    };
+
+    const rawCurrentDayIssues = dateMap.get(selected.dateKey) ?? [];
+    const currentDayIssues = await Promise.all(rawCurrentDayIssues.map(async (edition) => {
+      const firstPage = await firstPageFor(edition.id);
+      const coverUrl = edition.coverUrl || firstPage?.imageUrl || null;
+      return { ...edition, coverUrl };
+    }));
+
     const archive = editions.filter((item) => item.dateKey !== selected.dateKey);
 
-    const pages = await getEditionPages(selected.id);
-    const firstPage = pages.find((page) => page.imageUrl.startsWith("https://"));
-    const selectedWithCover = firstPage ? { ...selected, coverUrl: firstPage.imageUrl } : selected;
-    const clippings = pages.flatMap((page) => page.clippings)
-      .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
+    // Homepage: use the two most recently uploaded clipping-mode editions which
+    // actually contain first-page clippings. Show the older of those two first.
+    const homeClippingGroups: PublicEpaperClippingGroup[] = [];
+    if (includeHomepageClippings) {
+      const candidates = editions.filter((item) => item.mode === "clipping").slice(0, 12);
+      const candidatePages = await Promise.all(candidates.map(async (edition) => ({
+        edition,
+        page: await firstPageFor(edition.id),
+      })));
+      const eligible = candidatePages
+        .filter((entry) => Boolean(entry.page?.clippings.length))
+        .slice(0, 2)
+        .sort((a, b) => Date.parse(a.edition.publishedAt) - Date.parse(b.edition.publishedAt));
+
+      for (const entry of eligible) {
+        const page = entry.page!;
+        const edition = {
+          ...entry.edition,
+          coverUrl: entry.edition.coverUrl || page.imageUrl || page.clippings[0]?.imageUrl || null,
+        };
+        const clippings = page.clippings.slice(0, 6).map((clip) => ({
+          ...clip,
+          editionId: edition.id,
+          editionTitle: edition.title,
+          editionDateLabel: edition.dateLabel,
+        }));
+        homeClippingGroups.push({ edition, clippings });
+      }
+    }
+
+    // The date archive needs only first-page covers. Load every page and its
+    // clipping coordinates only after a visitor opens a particular edition.
+    const pages = selectedEditionId ? await getEditionPages(selected.id) : [];
+    const clippings = pages.flatMap((page) =>
+      page.clippings.map((clip) => ({
+        ...clip,
+        editionId: selected.id,
+        editionTitle: selected.title,
+        editionDateLabel: selected.dateLabel,
+      }))
+    ).sort((a, b) =>
+      a.pageNumber - b.pageNumber || Date.parse(b.updatedAt) - Date.parse(a.updatedAt)
+    );
+
+    const firstPage = pages.find((page) => page.pageNumber === 1);
+    const firstPageFromLookup = firstPage ?? await firstPageFor(selected.id);
+    const coverUrl =
+      selected.coverUrl ||
+      firstPageFromLookup?.imageUrl ||
+      null;
+    const selectedWithCover = { ...selected, coverUrl };
 
     return {
       latest: selectedWithCover,
       currentDayIssues,
       archive,
+      availableDates,
       clippings,
-      pages: pages.filter((page) => page.imageUrl.startsWith("https://")),
+      homeClippingGroups,
+      homeClippings: homeClippingGroups.flatMap((group) => group.clippings),
+      pages,
     };
   } catch (error) {
     console.error("Published e-paper data could not be loaded. Check Firestore read rules.", error);
-    return { latest: null, currentDayIssues: [], archive: [], clippings: [], pages: [] };
+    return empty;
   }
 }

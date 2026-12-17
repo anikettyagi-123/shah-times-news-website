@@ -6,11 +6,11 @@ import {
   CalendarDays, MapPin, CloudSun, Home, Newspaper,
   PlayCircle, Search, Menu, X, ArrowUpRight, Globe
 } from "lucide-react";
-import type { PublicCategory } from "@/lib/public-content";
+import { isEditorialReservedTag, slugifyCategory, tagHref, type PublicCategory } from "@/lib/public-content";
 
 type SearchResult = { id: string; title: string; slug: string; category: string };
 
-type SiteHeaderProps = { categories?: PublicCategory[] };
+type SiteHeaderProps = { categories?: PublicCategory[]; tags?: string[] };
 type TickerItem = { id: string; text: string; href?: string };
 
 const LANGUAGE_OPTIONS = [
@@ -139,7 +139,7 @@ function LanguageSelector() {
   );
 }
 
-export function SiteHeader({ categories = [] }: SiteHeaderProps) {
+export function SiteHeader({ categories = [], tags = [] }: SiteHeaderProps) {
   const [fontSize, setFontSize] = useState(1);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -150,10 +150,19 @@ export function SiteHeader({ categories = [] }: SiteHeaderProps) {
     weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Kolkata"
   }).format(new Date()), []);
 
-  const mainNav = useMemo(() => categories.slice(0, 12).map((item) => ({
-    href: `/category/${item.slug}`,
-    label: item.name,
-  })), [categories]);
+  const mainNav = useMemo(() => {
+    const priority = [/अंतरराष्ट्र|अंतरराष्ट्रीय/i, /अपराध/i, /खेल/i];
+    return priority.flatMap((pattern) => {
+      const item = categories.find((category) => pattern.test(category.name));
+      return item ? [{ href: `/category/${encodeURIComponent(item.slug)}`, label: item.name }] : [];
+    });
+  }, [categories]);
+  const navTags = useMemo(() => {
+    const categoryNames = new Set(mainNav.map((item) => slugifyCategory(item.label)));
+    return tags.filter((tag) =>
+      !isEditorialReservedTag(tag) && !categoryNames.has(slugifyCategory(tag))
+    );
+  }, [tags, mainNav]);
 
   useEffect(() => {
     const term = searchTerm.trim();
@@ -205,10 +214,10 @@ export function SiteHeader({ categories = [] }: SiteHeaderProps) {
             <SocialLinks />
             <i />
             <LanguageSelector />
-            <span className="font-controls" aria-label="Font size controls">
-              <button onClick={() => changeFont(-.04)} aria-label="Decrease text size">A-</button>
-              <button onClick={() => changeFont(0)} aria-label="Reset text size">A</button>
-              <button onClick={() => changeFont(.04)} aria-label="Increase text size">A+</button>
+            <span className="font-controls" aria-label="अक्षरों का आकार बदलें">
+              <button onClick={() => changeFont(-.04)} aria-label="अक्षर छोटे करें">A-</button>
+              <button onClick={() => changeFont(0)} aria-label="अक्षर सामान्य करें">A</button>
+              <button onClick={() => changeFont(.04)} aria-label="अक्षर बड़े करें">A+</button>
             </span>
           </div>
         </div>
@@ -232,9 +241,12 @@ export function SiteHeader({ categories = [] }: SiteHeaderProps) {
           {mainNav.map((item) => (
             <Link href={item.href} key={item.href} onClick={() => setMobileOpen(false)}>{item.label}</Link>
           ))}
+          {navTags.map((tag) => (
+            <Link className="nav-tag" href={tagHref(tag)} key={tag} onClick={() => setMobileOpen(false)}>#{tag}</Link>
+          ))}
           <Link href="/epaper" className="nav-special" onClick={() => setMobileOpen(false)}><Newspaper size={16} /> ई-पेपर</Link>
           <Link href="/#videos" className="nav-special" onClick={() => setMobileOpen(false)}><PlayCircle size={16} /> वीडियो</Link>
-          <Link href="/#shorts" className="nav-special" onClick={() => setMobileOpen(false)}>SHORTS</Link>
+          <Link href="/#shorts" className="nav-special" onClick={() => setMobileOpen(false)}>शॉर्ट्स</Link>
           <button className="nav-search" aria-label="खबर खोजें" onClick={() => setSearchOpen((v) => !v)}><Search size={20} /></button>
         </div>
       </nav>
@@ -250,7 +262,7 @@ export function SiteHeader({ categories = [] }: SiteHeaderProps) {
             {searchTerm.trim().length >= 2 && (
               <div className="search-results">
                 {searchLoading ? <p>खबरें खोजी जा रही हैं...</p> : results.length ? results.map((story) => (
-                  <Link href={`/news/${story.slug}`} key={story.id} onClick={() => setSearchOpen(false)}>
+                  <Link href={`/news/${encodeURIComponent(story.slug)}`} key={story.id} onClick={() => setSearchOpen(false)}>
                     <span><small>{story.category}</small>{story.title}</span><ArrowUpRight size={14} />
                   </Link>
                 )) : <p>इस शब्द से कोई प्रकाशित खबर नहीं मिली।</p>}
@@ -271,7 +283,7 @@ export function LiveTicker({ items = [] }: { items?: TickerItem[] }) {
   return (
     <div className="ticker-wrap">
       <div className="site-container ticker-inner">
-        <div className="live-pill"><span /> LIVE NEWS</div>
+        <div className="live-pill"><span /> लाइव खबरें</div>
         <div className="ticker-label">ताज़ा अपडेट <b>›</b></div>
         <div className="ticker-window"><div className="ticker-track">
           {repeated.map((item, index) => (
@@ -291,8 +303,8 @@ export function SiteFooter({ categories = [] }: SiteHeaderProps) {
     <footer className="site-footer">
       <div className="site-container footer-grid">
         <div className="footer-brand"><img src="/images/shah-times-logo.webp" alt="शाह टाइम्स" /><p>सच छुपाता नहीं, छापता है।<br />क्योंकि छिपता नहीं सच।</p></div>
-        <div><h3>शाह टाइम्स</h3><Link href="/">होम पेज</Link><Link href="/epaper">ई-पेपर</Link><Link href="/#videos">वीडियो रिपोर्ट</Link><Link href="/#shorts">YouTube Shorts</Link></div>
-        <div><h3>मुख्य श्रेणियां</h3>{categories.slice(0, 8).map((item) => <Link key={item.id} href={`/category/${item.slug}`}>{item.name}</Link>)}</div>
+        <div><h3>शाह टाइम्स</h3><Link href="/">होम पेज</Link><Link href="/epaper">ई-पेपर</Link><Link href="/#videos">वीडियो रिपोर्ट</Link><Link href="/#shorts">वीडियो शॉर्ट्स</Link></div>
+        <div><h3>मुख्य श्रेणियां</h3>{categories.slice(0, 8).map((item) => <Link key={item.id} href={`/category/${encodeURIComponent(item.slug)}`}>{item.name}</Link>)}</div>
         <div><h3>हमसे जुड़ें</h3><p>आपकी खबर, आपका सुझाव — हमें लिखें।</p><SocialLinks /><b className="footer-motto">निष्पक्ष खबर • विश्वसनीय आवाज़</b></div>
       </div>
       <div className="copyright"><div className="site-container"><span>© {new Date().getFullYear()} शाह टाइम्स. सर्वाधिकार सुरक्षित।</span><span>सच छुपाता नहीं, छापता है।</span></div></div>

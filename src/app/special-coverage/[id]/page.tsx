@@ -35,12 +35,12 @@ export default async function SpecialCoveragePage({ params }: { params: Promise<
   if (!item) notFound();
 
   const tickerItems = data.liveNews.length
-    ? data.liveNews.map((entry) => ({ id: entry.id, text: entry.text }))
+    ? data.liveNews.map((entry) => ({ id: entry.id, text: entry.text, href: `/search?q=${encodeURIComponent(entry.text)}` }))
     : data.news.slice(0, 8).map((entry) => ({ id: entry.id, text: entry.title, href: `/news/${entry.slug}` }));
 
   return (
     <main className="shah-site">
-      <SiteHeader categories={data.categories} />
+      <SiteHeader categories={data.categories} tags={data.tags} />
       <LiveTicker items={tickerItems} />
       <div className="site-container category-page special-coverage-page">
         <div className="article-breadcrumb"><Link href="/">होम</Link><span>›</span><span>विशेष कवरेज</span></div>
@@ -49,12 +49,12 @@ export default async function SpecialCoveragePage({ params }: { params: Promise<
             <SafeImage src={item.coverImageUrl || item.news[0]?.imageUrl || "/images/news-fallback.webp"} alt={item.title} priority />
           </div>
           <div>
-            <small><Star size={14} fill="currentColor" /> SHAH TIMES • SPECIAL COVERAGE</small>
+            <small><Star size={14} fill="currentColor" /> शाह टाइम्स • विशेष कवरेज</small>
             <h1>{item.title}</h1>
             <p>{item.news.length} प्रकाशित खबरें इस विशेष कवरेज में शामिल हैं।</p>
           </div>
         </header>
-        <SectionHeading eyebrow="SPECIAL COVERAGE • REPORTS" title="इस कवरेज की खबरें" href="/" linkLabel="होम पेज" />
+        <SectionHeading eyebrow="विशेष कवरेज • रिपोर्ट" title="इस कवरेज की खबरें" href="/" linkLabel="होम पेज" />
         <div className="news-grid category-page-grid">
           {item.news.map((story, index) => <NewsCard key={story.id} story={story} number={index + 1} />)}
         </div>

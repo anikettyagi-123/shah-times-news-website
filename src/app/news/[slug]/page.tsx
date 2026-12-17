@@ -1,12 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, CalendarDays, Clock3, MapPin, Share2, Eye } from "lucide-react";
-import { getPublicSiteData, getNewsBySlug, formatHindiDate } from "@/lib/public-content";
+import { ArrowLeft, CalendarDays, Clock3, MapPin, Eye } from "lucide-react";
+import { getPublicSiteData, getNewsBySlug, formatHindiDate, tagHref } from "@/lib/public-content";
 import { renderableNewsHtml, richInlineHtml, richTextFallback } from "@/lib/public-rich-content";
 import { SiteFooter, SiteHeader, LiveTicker } from "@/components/site-chrome";
 import { NewsCard, SectionHeading } from "@/components/news-card";
 import { SafeImage } from "@/components/safe-image";
+import { ShareLinks } from "@/components/share-links";
+import { ReporterIdentity, ReporterProfileCard } from "@/components/reporter-profile";
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
 export const dynamic = "force-dynamic";
@@ -95,12 +97,12 @@ export default async function NewsArticlePage({
   };
 
   const tickerItems = data.liveNews.length
-    ? data.liveNews.map((item) => ({ id: item.id, text: item.text }))
+    ? data.liveNews.map((item) => ({ id: item.id, text: item.text, href: `/search?q=${encodeURIComponent(item.text)}` }))
     : data.news.slice(0, 8).map((item) => ({ id: item.id, text: item.title, href: `/news/${item.slug}` }));
 
   return (
     <main className="shah-site">
-      <SiteHeader categories={data.categories} />
+      <SiteHeader categories={data.categories} tags={data.tags} />
       <LiveTicker items={tickerItems} />
       <div className="site-container article-page">
         <div className="article-breadcrumb">
@@ -112,7 +114,7 @@ export default async function NewsArticlePage({
         <article className="article-main">
           <div className="article-kicker">{story.category} <span>•</span> शाह टाइम्स</div>
           <div className="article-reporter-top">
-            <span>रिपोर्ट: <b>{story.reporterName || "शाह टाइम्स रिपोर्टर"}</b></span>
+            <ReporterIdentity name={story.reporterName || "शाह टाइम्स रिपोर्टर"} />
             {story.location && <span><MapPin size={13} /> {story.location}</span>}
           </div>
           <h1 className="article-title-rich" dangerouslySetInnerHTML={{ __html: titleHtml }} />
@@ -134,20 +136,19 @@ export default async function NewsArticlePage({
               <span>श्रेणी: <b>{story.category}</b></span>
             </div>
             <div className="article-body" dangerouslySetInnerHTML={{ __html: contentHtml }} />
+            <ReporterProfileCard name={story.reporterName || "शाह टाइम्स रिपोर्टर"} />
             {story.tags.length > 0 && (
-              <div className="article-tags">{story.tags.map((tag) => <span key={tag}>#{tag.replaceAll(" ", "")}</span>)}</div>
+              <div className="article-tags">{story.tags.map((tag) => <Link href={tagHref(tag)} key={tag}>#{tag.replaceAll(" ", "")}</Link>)}</div>
             )}
             <div className="article-share-row">
-              <span><Share2 size={15} /> खबर साझा करें</span>
-              <a href={`https://wa.me/?text=${encodeURIComponent(`${story.title} ${storyUrl}`)}`} target="_blank" rel="noreferrer">WhatsApp पर साझा करें</a>
-              <a href={`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(storyUrl)}`} target="_blank" rel="noreferrer">Facebook</a>
+              <ShareLinks path={`/news/${encodeURIComponent(story.slug)}`} title={story.title} label="खबर साझा करें" />
             </div>
           </div>
         </article>
 
         {related.length > 0 && (
           <section className="related-section">
-            <SectionHeading eyebrow="KEEP READING • SHAH TIMES" title="यह भी पढ़ें" href={`/category/${story.categorySlug}`} linkLabel="श्रेणी की खबरें देखें" />
+            <SectionHeading eyebrow="आगे पढ़ें • शाह टाइम्स" title="यह भी पढ़ें" href={`/category/${story.categorySlug}`} linkLabel="श्रेणी की खबरें देखें" />
             <div className="news-grid related-news-grid">{related.map((item, index) => <NewsCard key={item.id} story={item} number={index + 1} />)}</div>
           </section>
         )}
