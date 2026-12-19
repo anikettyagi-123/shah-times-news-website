@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   ArrowLeft, ArrowUpRight, CalendarDays, FileText, Newspaper, X,
   Layers3,
@@ -123,6 +123,7 @@ export default function EpaperReader({
   initialClipId?: string;
 }) {
   const paper = bundle.latest;
+  const [isMobile, setIsMobile] = useState(false);
   const [selected, setSelected] = useState<PublicClipping | null>(
     initialClipId
       ? bundle.clippings.find((clip) => clip.id === initialClipId && clip.pageNumber === initialPageNumber)
@@ -130,6 +131,14 @@ export default function EpaperReader({
         ?? null
       : null,
   );
+  useEffect(() => {
+    const media = window.matchMedia("(max-width: 720px)");
+    const update = () => setIsMobile(media.matches);
+    update();
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
+
   const pageNumber = Number.isFinite(initialPageNumber) && initialPageNumber > 0
     ? Math.floor(initialPageNumber)
     : 1;
@@ -235,12 +244,21 @@ export default function EpaperReader({
                     <a href={paper.pdfUrl} target="_blank" rel="noopener noreferrer">PDF नए टैब में खोलें <ArrowUpRight size={14} /></a>
                   </div>
                   <div className="reader-pdf-frame reader-pdf-frame-full">
-                    <iframe
-                      src={`${paper.pdfUrl}#toolbar=1&navpanes=0&view=FitH&page=${pageNumber}`}
-                      title={`${paper.title} PDF`}
-                      loading="eager"
-                      allow="fullscreen"
-                    />
+                    {isMobile ? (
+                      <EpaperPdfCanvas
+                        url={paper.pdfUrl}
+                        pageNumber={pageNumber}
+                        className="reader-page-pdf-canvas"
+                        label={`${paper.title} PDF पृष्ठ`}
+                      />
+                    ) : (
+                      <iframe
+                        src={`${paper.pdfUrl}#toolbar=1&navpanes=0&view=FitH&page=${pageNumber}`}
+                        title={`${paper.title} PDF`}
+                        loading="eager"
+                        allow="fullscreen"
+                      />
+                    )}
                   </div>
                 </section>
               )}
