@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft, ArrowUpRight, CalendarDays, FileText, Newspaper, X,
   Layers3,
@@ -9,6 +9,7 @@ import Link from "next/link";
 import type { PublicClipping, PublicEpaper, PublicEpaperBundle, PublicEpaperPage } from "@/lib/epaper-public";
 import { SafeImage } from "@/components/safe-image";
 import { EpaperPdfCanvas } from "@/components/epaper-pdf-canvas";
+import { loadPublicEpaperPdf } from "@/lib/epaper-pdf-client";
 import { ShareLinks } from "@/components/share-links";
 
 function IssueCard({ issue }: { issue: PublicEpaper }) {
@@ -39,6 +40,191 @@ function IssueCard({ issue }: { issue: PublicEpaper }) {
   );
 }
 
+type MobilePdfInfo = {
+  pageCount: number;
+  pageAspectRatio: number;
+};
+
+/**
+ * Renders one PDF page only when it approaches the mobile viewport. The page
+ * wrapper reserves the correct page shape so the document remains vertically
+ * scrollable without loading every canvas into memory at once.
+ */
+function LazyMobilePdfPage({
+  url,
+  pageNumber,
+  pageAspectRatio,
+}: {
+  url: string;
+  pageNumber: number;
+  pageAspectRatio: number;
+}) {
+  const pageRef = useRef<HTMLElement | null>(null);
+  const [shouldRender, setShouldRender] = useState(false);
+
+  useEffect(() => {
+    const element = pageRef.current;
+    if (!element) return;
+
+    if (typeof IntersectionObserver === "undefined") {
+      setShouldRender(true);
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setShouldRender(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: "1000px 0px" },
+    );
+
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+
+  return (
+    <section
+      ref={pageRef}
+      id={`epaper-pdf-page-${pageNumber}`}
+      className="reader-paper-page"
+      aria-label={`PDF अखबार का पृष्ठ ${pageNumber}`}
+    >
+      <div className="reader-paper-page-heading">
+        <strong>पृष्ठ {pageNumber}</strong>
+        <span>पूरा PDF अखबार</span>
+      </div>
+      <div
+        className="reader-paper-canvas"
+        style={{ aspectRatio: String(pageAspectRatio) }}
+      >
+        {shouldRender ? (
+          <EpaperPdfCanvas
+            url={url}
+            pageNumber={pageNumber}
+            className="reader-page-pdf-canvas"
+            label="शाह टाइम्स PDF पृष्ठ"
+          />
+        ) : (
+          <div
+            role="status"
+            aria-label={`पृष्ठ ${pageNumber} स्क्रॉल करने पर लोड होगा`}
+            style={{
+              position: "absolute",
+              inset: 0,
+              display: "grid",
+              placeItems: "center",
+              padding: 12,
+              color: "#806b4e",
+              background: "#fffdf8",
+              fontSize: 12,
+              textAlign: "center",
+            }}
+          >
+            पृष्ठ {pageNumber} स्क्रॉल करने पर लोड होगा…
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
+/** Full, vertically scrollable PDF document for mobile devices. */
+function MobilePdfDocument({
+  url,
+  title,
+  initialPageNumber = 1,
+}: {
+  url: string;
+  title: string;
+  initialPageNumber?: number;
+}) {
+  const [info, setInfo] = useState<MobilePdfInfo | null>(null);
+  const [error, setError] = useState(false);
+  const initialScrollApplied = useRef(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    setInfo(null);
+    setError(false);
+    initialScrollApplied.current = false;
+
+    loadPublicEpaperPdf(url)
+      .then(async (pdf) => {
+        const firstPage = await pdf.getPage(1);
+        const viewport = firstPage.getViewport({ scale: 1 });
+        if (cancelled) return;
+
+        setInfo({
+          pageCount: pdf.numPages,
+          pageAspectRatio: viewport.width / viewport.height,
+        });
+      })
+      .catch((loadError) => {
+        if (cancelled) return;
+        console.error("The complete mobile e-paper PDF could not be loaded.", loadError);
+        setError(true);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [url]);
+
+  useEffect(() => {
+    if (!info || initialScrollApplied.current || initialPageNumber <= 1) return;
+
+    const page = Math.min(Math.max(1, Math.floor(initialPageNumber)), info.pageCount);
+    const frame = window.requestAnimationFrame(() => {
+      document.getElementById(`epaper-pdf-page-${page}`)?.scrollIntoView({
+        behavior: "instant",
+        block: "start",
+      });
+      initialScrollApplied.current = true;
+    });
+
+    return () => window.cancelAnimationFrame(frame);
+  }, [info, initialPageNumber]);
+
+  if (error) {
+    return (
+      <div className="reader-state">
+        <b>पूरा PDF अभी लोड नहीं हो पाया।</b>
+        <p>कृपया इंटरनेट कनेक्शन जाँचकर दोबारा प्रयास करें।</p>
+        <a href={url} target="_blank" rel="noopener noreferrer">
+          मूल PDF खोलें <ArrowUpRight size={14} />
+        </a>
+      </div>
+    );
+  }
+
+  if (!info) {
+    return (
+      <div className="reader-state" role="status" aria-live="polite">
+        पूरा ई-पेपर लोड हो रहा है…
+      </div>
+    );
+  }
+
+  return (
+    <div className="reader-pdf-mobile-pages" aria-label={`${title}, ${info.pageCount} पृष्ठ`}>
+      <div className="reader-pdf-mobile-summary">
+        {info.pageCount} पृष्ठ · सभी पृष्ठ देखने के लिए नीचे स्क्रॉल करें
+      </div>
+      {Array.from({ length: info.pageCount }, (_, index) => (
+        <LazyMobilePdfPage
+          key={`${url}-${index + 1}`}
+          url={url}
+          pageNumber={index + 1}
+          pageAspectRatio={info.pageAspectRatio}
+        />
+      ))}
+    </div>
+  );
+}
+
 function hasUsableClipBounds(clip: PublicClipping): boolean {
   return (
     clip.x >= 0 && clip.y >= 0 &&
@@ -58,7 +244,6 @@ function PageWithClipHotspots({
   onSelect: (clip: PublicClipping) => void;
 }) {
   const positioned = page.clippings.filter(hasUsableClipBounds);
-  const [showPdfPage, setShowPdfPage] = useState(false);
 
   return (
     <section className="reader-paper-page" aria-label={`अखबार का पृष्ठ ${page.pageNumber}`}>
@@ -74,22 +259,16 @@ function PageWithClipHotspots({
             alt={`शाह टाइम्स ई-पेपर का पृष्ठ ${page.pageNumber}`}
             className="reader-paper-full-page-image"
           />
-        ) : showPdfPage ? (
+        ) : (
           <EpaperPdfCanvas
             url={pdfUrl}
             pageNumber={page.pageNumber}
             className="reader-page-pdf-canvas"
             label="शाह टाइम्स ई-पेपर पृष्ठ"
           />
-        ) : (
-          <SafeImage
-            src="/shah-times-newspaper-preview.webp"
-            alt="शाह टाइम्स ई-पेपर का नमूना पृष्ठ"
-            className="reader-paper-full-page-image"
-          />
         )}
 
-        {(page.imageUrl || showPdfPage) && positioned.map((clip) => (
+        {positioned.map((clip) => (
           <button
             type="button"
             key={`${clip.pageId}-${clip.id}`}
@@ -108,18 +287,6 @@ function PageWithClipHotspots({
           </button>
         ))}
       </div>
-
-      {!page.imageUrl && !showPdfPage && (
-        <div className="reader-state">
-          <button
-            type="button"
-            className="paper-read-button"
-            onClick={() => setShowPdfPage(true)}
-          >
-            <FileText size={14} /> PDF से पृष्ठ देखें
-          </button>
-        </div>
-      )}
     </section>
   );
 }
@@ -137,7 +304,6 @@ export default function EpaperReader({
 }) {
   const paper = bundle.latest;
   const [isMobile, setIsMobile] = useState(false);
-  const [pdfRequested, setPdfRequested] = useState(false);
   const [selected, setSelected] = useState<PublicClipping | null>(
     initialClipId
       ? bundle.clippings.find((clip) => clip.id === initialClipId && clip.pageNumber === initialPageNumber)
@@ -153,18 +319,14 @@ export default function EpaperReader({
     return () => media.removeEventListener("change", update);
   }, []);
 
-  useEffect(() => {
-    setPdfRequested(false);
-  }, [paper?.id]);
-
   const pageNumber = Number.isFinite(initialPageNumber) && initialPageNumber > 0
     ? Math.floor(initialPageNumber)
     : 1;
   const showingEdition = Boolean(initialEditionId && paper?.id === initialEditionId);
-  const pagesWithContent = useMemo(
-    () => bundle.pages.filter((page) => page.imageUrl || page.clippings.length > 0),
-    [bundle.pages],
-  );
+  // Every page document belonging to a clipping-mode edition is meaningful.
+  // If it has no uploaded preview image, PageWithClipHotspots renders that page
+  // from the source PDF so saved clipping coordinates remain visible.
+  const pagesWithContent = useMemo(() => bundle.pages, [bundle.pages]);
 
   function chooseDate(dateKey: string) {
     window.location.assign(`/epaper?date=${encodeURIComponent(dateKey)}`);
@@ -259,44 +421,30 @@ export default function EpaperReader({
                 <section className="reader-pdf-section">
                   <div className="reader-section-heading">
                     <div><FileText size={18} /><strong>{paper.dateLabel} का पूरा PDF अखबार</strong></div>
-                    <a href={paper.pdfUrl} target="_blank" rel="noopener noreferrer">PDF नए टैब में खोलें <ArrowUpRight size={14} /></a>
                   </div>
-                  <div className="reader-pdf-frame reader-pdf-frame-full">
-                    {pdfRequested ? (
-                      isMobile ? (
-                        <EpaperPdfCanvas
-                          url={paper.pdfUrl}
-                          pageNumber={pageNumber}
-                          className="reader-page-pdf-canvas"
-                          label={`${paper.title} PDF पृष्ठ`}
-                        />
-                      ) : (
-                        <iframe
-                          src={`${paper.pdfUrl}#toolbar=1&navpanes=0&view=FitH&page=${pageNumber}`}
-                          title={`${paper.title} PDF`}
-                          loading="eager"
-                          allow="fullscreen"
-                        />
-                      )
+                  <div
+                    className="reader-pdf-frame reader-pdf-frame-full"
+                    style={isMobile ? {
+                      height: "auto",
+                      minHeight: 0,
+                      maxHeight: "none",
+                      overflow: "visible",
+                      background: "transparent",
+                    } : undefined}
+                  >
+                    {isMobile ? (
+                      <MobilePdfDocument
+                        url={paper.pdfUrl}
+                        title={paper.title}
+                        initialPageNumber={pageNumber}
+                      />
                     ) : (
-                      <>
-                        <div className="reader-paper-canvas">
-                          <SafeImage
-                            src="/shah-times-newspaper-preview.webp"
-                            alt="शाह टाइम्स ई-पेपर का नमूना कवर"
-                            className="reader-paper-full-page-image"
-                          />
-                        </div>
-                        <div className="reader-state">
-                          <button
-                            type="button"
-                            className="paper-read-button"
-                            onClick={() => setPdfRequested(true)}
-                          >
-                            <FileText size={15} /> पूरा PDF पढ़ें
-                          </button>
-                        </div>
-                      </>
+                      <iframe
+                        src={`${paper.pdfUrl}#toolbar=1&navpanes=0&view=FitH&page=${pageNumber}`}
+                        title={`${paper.title} PDF`}
+                        loading="eager"
+                        allow="fullscreen"
+                      />
                     )}
                   </div>
                 </section>
