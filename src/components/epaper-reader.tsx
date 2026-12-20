@@ -54,10 +54,12 @@ function LazyMobilePdfPage({
   url,
   pageNumber,
   pageAspectRatio,
+  zoom,
 }: {
   url: string;
   pageNumber: number;
   pageAspectRatio: number;
+  zoom: number;
 }) {
   const pageRef = useRef<HTMLElement | null>(null);
   const [shouldRender, setShouldRender] = useState(false);
@@ -78,7 +80,7 @@ function LazyMobilePdfPage({
           observer.disconnect();
         }
       },
-      { rootMargin: "1000px 0px" },
+      { rootMargin: "1200px 0px" },
     );
 
     observer.observe(element);
@@ -89,49 +91,48 @@ function LazyMobilePdfPage({
     <section
       ref={pageRef}
       id={`epaper-pdf-page-${pageNumber}`}
-      className="reader-paper-page"
+      className="reader-paper-page reader-pdf-mobile-page"
       aria-label={`PDF अखबार का पृष्ठ ${pageNumber}`}
     >
       <div className="reader-paper-page-heading">
         <strong>पृष्ठ {pageNumber}</strong>
         <span>पूरा PDF अखबार</span>
       </div>
-      <div
-        className="reader-paper-canvas"
-        style={{ aspectRatio: String(pageAspectRatio) }}
-      >
-        {shouldRender ? (
-          <EpaperPdfCanvas
-            url={url}
-            pageNumber={pageNumber}
-            className="reader-page-pdf-canvas"
-            label="शाह टाइम्स PDF पृष्ठ"
-          />
-        ) : (
-          <div
-            role="status"
-            aria-label={`पृष्ठ ${pageNumber} स्क्रॉल करने पर लोड होगा`}
-            style={{
-              position: "absolute",
-              inset: 0,
-              display: "grid",
-              placeItems: "center",
-              padding: 12,
-              color: "#806b4e",
-              background: "#fffdf8",
-              fontSize: 12,
-              textAlign: "center",
-            }}
-          >
-            पृष्ठ {pageNumber} स्क्रॉल करने पर लोड होगा…
-          </div>
-        )}
+      <div className="reader-pdf-mobile-page-scroll">
+        <div
+          className="reader-paper-canvas reader-pdf-mobile-page-content"
+          style={{
+            width: `${zoom * 100}%`,
+            maxWidth: "none",
+            aspectRatio: String(pageAspectRatio),
+            margin: 0,
+          }}
+        >
+          {shouldRender ? (
+            <EpaperPdfCanvas
+              url={url}
+              pageNumber={pageNumber}
+              className="reader-page-pdf-canvas"
+              label="शाह टाइम्स PDF पृष्ठ"
+              highQuality
+              renderScaleKey={zoom}
+            />
+          ) : (
+            <div
+              role="status"
+              aria-label={`पृष्ठ ${pageNumber} स्क्रॉल करने पर लोड होगा`}
+              className="reader-pdf-mobile-page-placeholder"
+            >
+              पृष्ठ {pageNumber} स्क्रॉल करने पर लोड होगा…
+            </div>
+          )}
+        </div>
       </div>
     </section>
   );
 }
 
-/** Full, vertically scrollable PDF document for mobile devices. */
+/** Full, vertically scrollable, centred and zoomable PDF document for mobile devices. */
 function MobilePdfDocument({
   url,
   title,
@@ -143,12 +144,14 @@ function MobilePdfDocument({
 }) {
   const [info, setInfo] = useState<MobilePdfInfo | null>(null);
   const [error, setError] = useState(false);
+  const [zoom, setZoom] = useState(1);
   const initialScrollApplied = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
     setInfo(null);
     setError(false);
+    setZoom(1);
     initialScrollApplied.current = false;
 
     loadPublicEpaperPdf(url)
@@ -208,19 +211,40 @@ function MobilePdfDocument({
     );
   }
 
+  const decreaseZoom = () => setZoom((current) => Math.max(1, Number((current - 0.25).toFixed(2))));
+  const increaseZoom = () => setZoom((current) => Math.min(2.5, Number((current + 0.25).toFixed(2))));
+
   return (
-    <div className="reader-pdf-mobile-pages" aria-label={`${title}, ${info.pageCount} पृष्ठ`}>
-      <div className="reader-pdf-mobile-summary">
-        {info.pageCount} पृष्ठ · सभी पृष्ठ देखने के लिए नीचे स्क्रॉल करें
+    <div className="reader-pdf-mobile-viewer" aria-label={`${title}, ${info.pageCount} पृष्ठ`}>
+      <div className="reader-pdf-mobile-toolbar" aria-label="PDF ज़ूम नियंत्रण">
+        <span className="reader-pdf-mobile-toolbar-label">पढ़ने के लिए ज़ूम करें</span>
+        <div className="reader-pdf-mobile-zoom-controls">
+          <button type="button" onClick={decreaseZoom} disabled={zoom <= 1} aria-label="ज़ूम कम करें">
+            −
+          </button>
+          <output aria-live="polite">{Math.round(zoom * 100)}%</output>
+          <button type="button" onClick={increaseZoom} disabled={zoom >= 2.5} aria-label="ज़ूम बढ़ाएँ">
+            +
+          </button>
+          <button type="button" onClick={() => setZoom(1)} disabled={zoom === 1}>
+            फिट करें
+          </button>
+        </div>
       </div>
-      {Array.from({ length: info.pageCount }, (_, index) => (
-        <LazyMobilePdfPage
-          key={`${url}-${index + 1}`}
-          url={url}
-          pageNumber={index + 1}
-          pageAspectRatio={info.pageAspectRatio}
-        />
-      ))}
+      <div className="reader-pdf-mobile-summary">
+        {info.pageCount} पृष्ठ · पृष्ठों के बीच नीचे स्क्रॉल करें · ज़ूम करने पर क्षैतिज स्क्रॉल करें
+      </div>
+      <div className="reader-pdf-mobile-pages">
+        {Array.from({ length: info.pageCount }, (_, index) => (
+          <LazyMobilePdfPage
+            key={`${url}-${index + 1}`}
+            url={url}
+            pageNumber={index + 1}
+            pageAspectRatio={info.pageAspectRatio}
+            zoom={zoom}
+          />
+        ))}
+      </div>
     </div>
   );
 }
