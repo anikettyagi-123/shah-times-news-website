@@ -1,0 +1,80 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isPublicNews() {
+      return resource.data.status in ['published', 'approved', 'live']
+        || resource.data.isPublished == true
+        || resource.data.published == true;
+    }
+
+    // Full article documents are public only while published.
+    match /news/{newsId} {
+      allow get, list: if isPublicNews();
+      allow create, update, delete: if false;
+    }
+
+    // Lightweight projection used by public listing pages and search.
+    // CMS/Admin SDK maintains this collection; public clients are read-only.
+    match /publicNewsIndex/{newsId} {
+      allow get, list: if resource.data.status == 'published';
+      allow create, update, delete: if false;
+    }
+
+    // The website reads only this fixed readiness document. It is set to
+    // { ready: true } after the CMS has completed the initial index backfill.
+    match /publicConfig/{configId} {
+      allow get: if configId == 'newsIndex';
+      allow list, create, update, delete: if false;
+    }
+
+    match /categories/{categoryId} {
+      allow get, list: if resource.data.active == true;
+      allow create, update, delete: if false;
+    }
+
+    match /videos/{videoId} {
+      allow get, list: if resource.data.status == 'published';
+      allow create, update, delete: if false;
+    }
+
+    match /shorts/{shortId} {
+      allow get, list: if resource.data.status == 'published';
+      allow create, update, delete: if false;
+    }
+
+    match /liveNews/{itemId} {
+      allow get, list: if resource.data.active == true;
+      allow create, update, delete: if false;
+    }
+
+    match /specialCoverage/{coverageId} {
+      allow get, list: if resource.data.active == true;
+      allow create, update, delete: if false;
+    }
+
+    match /epapers/{epaperId} {
+      allow get, list: if resource.data.status == 'published';
+      allow create, update, delete: if false;
+
+      match /pages/{pageId} {
+        allow get, list: if get(
+          /databases/$(database)/documents/epapers/$(epaperId)
+        ).data.status == 'published';
+        allow create, update, delete: if false;
+
+        match /clippings/{clippingId} {
+          allow get, list: if get(
+            /databases/$(database)/documents/epapers/$(epaperId)
+          ).data.status == 'published';
+          allow create, update, delete: if false;
+        }
+      }
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

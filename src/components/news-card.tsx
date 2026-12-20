@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Clock3, ArrowUpRight, MapPin } from "lucide-react";
 import type { PublicNewsItem } from "@/lib/public-content";
-import { formatHindiDate, isEditorialReservedTag, tagHref } from "@/lib/public-content";
+import { formatHindiDate, isEditorialReservedTag, tagHref } from "@/lib/public-content-shared";
 import { richInlineHtml } from "@/lib/public-rich-content";
 import { SafeImage } from "@/components/safe-image";
 

@@ -1,15 +1,27 @@
+import "server-only";
+
+import { unstable_cache } from "next/cache";
 import {
-  collection,
-  doc,
-  getDoc,
-  getDocs,
-  limit,
-  query,
-  where,
-  type DocumentData,
-  type QueryDocumentSnapshot,
-} from "firebase/firestore";
-import { getPublicDb } from "@/lib/firebase-public";
+  firestoreEquals,
+  getPublicFirestoreDocument,
+  queryPublicFirestore,
+  type PublicFirestoreDocument,
+} from "@/lib/firestore-public-rest";
+
+type DocumentData = Record<string, any>;
+
+const EPAPER_EDITION_FIELDS = [
+  "title", "pdfUrl", "publishedAt", "createdAt", "updatedAt", "coverUrl",
+  "coverImageUrl", "thumbnailUrl", "mode", "status",
+];
+const EPAPER_PAGE_FIELDS = [
+  "pageNumber", "previewUrl", "pageImageUrl", "pageImage", "previewImageUrl",
+  "imageUrl", "image", "pageUrl", "publicClippings",
+];
+const EPAPER_CLIPPING_FIELDS = [
+  "title", "imageUrl", "clippingUrl", "previewUrl", "updatedAt", "createdAt",
+  "x", "y", "width", "height",
+];
 
 export type PublicEpaper = {
   id: string;
@@ -135,7 +147,7 @@ function imageFromPageData(data: DocumentData): string {
   return typeof candidate === "string" && candidate.startsWith("https://") ? candidate : "";
 }
 
-function serializeEdition(docSnapshot: QueryDocumentSnapshot<DocumentData>): PublicEpaper | null {
+function serializeEdition(docSnapshot: PublicFirestoreDocument): PublicEpaper | null {
   const data = docSnapshot.data();
   const pdfUrl = stringValue(data.pdfUrl);
   if (!pdfUrl.startsWith("https://")) return null;
@@ -166,19 +178,19 @@ function serializeEdition(docSnapshot: QueryDocumentSnapshot<DocumentData>): Pub
   };
 }
 
-function serializeClipping(
-  docSnapshot: QueryDocumentSnapshot<DocumentData>,
+function serializeClippingData(
+  id: string,
+  data: DocumentData,
   pageId: string,
   pageNumber: number,
 ): PublicClipping | null {
-  const data = docSnapshot.data();
   const imageUrl = data.imageUrl ?? data.clippingUrl ?? data.previewUrl;
   if (typeof imageUrl !== "string" || !imageUrl.startsWith("https://")) return null;
   const number = (value: unknown) =>
     typeof value === "number" && Number.isFinite(value) ? value : 0;
 
   return {
-    id: docSnapshot.id,
+    id,
     pageId,
     pageNumber,
     title: stringValue(data.title) || "अखबार की प्रमुख कटिंग",
@@ -191,18 +203,59 @@ function serializeClipping(
   };
 }
 
+function serializeClipping(
+  docSnapshot: PublicFirestoreDocument,
+  pageId: string,
+  pageNumber: number,
+): PublicClipping | null {
+  return serializeClippingData(docSnapshot.id, docSnapshot.data(), pageId, pageNumber);
+}
+
+/**
+ * CMS-maintained page projection. Keeping the clipping summaries on the page
+ * document lets the reader fetch page metadata and clipping positions in one
+ * query instead of issuing one additional subcollection query per page.
+ * `null` means the page has not been migrated yet and should use the legacy
+ * subcollection fallback; an empty array means it was migrated and has no clips.
+ */
+function getEmbeddedPageClippings(
+  data: DocumentData,
+  pageId: string,
+  pageNumber: number,
+): PublicClipping[] | null {
+  if (!Array.isArray(data.publicClippings)) return null;
+  return data.publicClippings
+    .slice(0, 30)
+    .flatMap((value: unknown, index: number) => {
+      if (!value || typeof value !== "object" || Array.isArray(value)) return [];
+      const clipping = value as DocumentData;
+      const id = stringValue(clipping.id) || `clip-${index + 1}`;
+      const item = serializeClippingData(id, clipping, pageId, pageNumber);
+      return item ? [item] : [];
+    })
+    .sort((a, b) => Date.parse(a.updatedAt) - Date.parse(b.updatedAt));
+}
+
+type PageClippingLoader = (
+  editionId: string,
+  pageId: string,
+  pageNumber: number,
+  pageData?: DocumentData,
+) => Promise<PublicClipping[]>;
+
 async function getPageClippings(
   editionId: string,
   pageId: string,
   pageNumber: number,
 ): Promise<PublicClipping[]> {
-  const db = getPublicDb();
   try {
-    const clippingSnapshot = await getDocs(query(
-      collection(db, "epapers", editionId, "pages", pageId, "clippings"),
-      limit(30),
-    ));
-    return clippingSnapshot.docs
+    const clippingSnapshot = await queryPublicFirestore(
+      ["epapers", editionId, "pages", pageId, "clippings"],
+      EPAPER_CLIPPING_FIELDS,
+      undefined,
+      30,
+    );
+    return clippingSnapshot
       .map((item) => serializeClipping(item, pageId, pageNumber))
       .filter((item): item is PublicClipping => Boolean(item))
       .sort((a, b) => Date.parse(a.updatedAt) - Date.parse(b.updatedAt));
@@ -212,24 +265,33 @@ async function getPageClippings(
   }
 }
 
-async function getEditionFirstPage(editionId: string): Promise<PublicEpaperPage | null> {
-  const db = getPublicDb();
+async function getEditionFirstPage(
+  editionId: string,
+  loadClippings: PageClippingLoader = getPageClippings,
+  includeClippings = true,
+): Promise<PublicEpaperPage | null> {
   try {
     let pageId = "page-1";
-    let pageSnapshot = await getDoc(doc(db, "epapers", editionId, "pages", pageId));
+    let pageSnapshot = await getPublicFirestoreDocument(
+      ["epapers", editionId, "pages", pageId],
+      EPAPER_PAGE_FIELDS,
+    );
 
     // Support older page IDs while preferring the CMS's canonical page-1 ID.
-    if (!pageSnapshot.exists()) {
-      const fallback = await getDocs(query(
-        collection(db, "epapers", editionId, "pages"),
-        where("pageNumber", "==", 1),
-        limit(1),
-      ));
-      const fallbackDoc = fallback.docs[0];
+    if (!pageSnapshot) {
+      const fallback = await queryPublicFirestore(
+        ["epapers", editionId, "pages"],
+        EPAPER_PAGE_FIELDS,
+        firestoreEquals("pageNumber", 1),
+        1,
+      );
+      const fallbackDoc = fallback[0];
       if (!fallbackDoc) return null;
       pageId = fallbackDoc.id;
       const data = fallbackDoc.data();
-      const clippings = await getPageClippings(editionId, pageId, 1);
+      const clippings = includeClippings
+        ? await loadClippings(editionId, pageId, 1, data)
+        : [];
       return {
         id: pageId,
         pageNumber: 1,
@@ -239,8 +301,16 @@ async function getEditionFirstPage(editionId: string): Promise<PublicEpaperPage 
     }
 
     const data = pageSnapshot.data();
+    if (!data) return null;
     const pageNumber = Number(data.pageNumber ?? 1);
-    const clippings = await getPageClippings(editionId, pageId, Number.isFinite(pageNumber) ? pageNumber : 1);
+    const clippings = includeClippings
+      ? await loadClippings(
+          editionId,
+          pageId,
+          Number.isFinite(pageNumber) ? pageNumber : 1,
+          data,
+        )
+      : [];
     return {
       id: pageId,
       pageNumber: Number.isFinite(pageNumber) ? pageNumber : 1,
@@ -253,15 +323,19 @@ async function getEditionFirstPage(editionId: string): Promise<PublicEpaperPage 
   }
 }
 
-async function getEditionPages(editionId: string): Promise<PublicEpaperPage[]> {
-  const db = getPublicDb();
+async function getEditionPages(
+  editionId: string,
+  loadClippings: PageClippingLoader = getPageClippings,
+): Promise<PublicEpaperPage[]> {
   try {
-    const pageSnapshot = await getDocs(query(
-      collection(db, "epapers", editionId, "pages"),
-      limit(120),
-    ));
+    const pageSnapshot = await queryPublicFirestore(
+      ["epapers", editionId, "pages"],
+      EPAPER_PAGE_FIELDS,
+      undefined,
+      120,
+    );
 
-    const sortedPages = pageSnapshot.docs.map((page) => {
+    const sortedPages = pageSnapshot.map((page) => {
       const data = page.data();
       const suffix = Number(page.id.match(/(\d+)$/)?.[1] ?? 9999);
       const pageNumber = Number(data.pageNumber ?? suffix);
@@ -269,12 +343,15 @@ async function getEditionPages(editionId: string): Promise<PublicEpaperPage[]> {
         id: page.id,
         pageNumber: Number.isFinite(pageNumber) ? pageNumber : 9999,
         imageUrl: imageFromPageData(data),
+        data,
       };
     }).sort((a, b) => a.pageNumber - b.pageNumber);
 
     return await Promise.all(sortedPages.map(async (page) => ({
-      ...page,
-      clippings: await getPageClippings(editionId, page.id, page.pageNumber),
+      id: page.id,
+      pageNumber: page.pageNumber,
+      imageUrl: page.imageUrl,
+      clippings: await loadClippings(editionId, page.id, page.pageNumber, page.data),
     })));
   } catch (error) {
     console.warn(`Public e-paper pages for ${editionId} could not be read.`, error);
@@ -286,7 +363,7 @@ async function getEditionPages(editionId: string): Promise<PublicEpaperPage[]> {
  * Loads published editions and groups them by their Firestore timestamp in
  * Asia/Kolkata. If today has no edition, the most recent earlier date is used.
  */
-export async function getPublicEpaperBundle(
+async function loadPublicEpaperBundle(
   selectedEditionId?: string,
   includeHomepageClippings = false,
   selectedDateKey?: string,
@@ -303,15 +380,15 @@ export async function getPublicEpaperBundle(
   };
 
   try {
-    const db = getPublicDb();
-    const snapshot = await getDocs(query(
-      collection(db, "epapers"),
-      where("status", "==", "published"),
-      limit(300),
-    ));
+    const snapshot = await queryPublicFirestore(
+      ["epapers"],
+      EPAPER_EDITION_FIELDS,
+      firestoreEquals("status", "published"),
+      300,
+    );
 
     const todayKey = todayIndiaDateKey();
-    const editions = snapshot.docs
+    const editions = snapshot
       .map(serializeEdition)
       .filter((item): item is PublicEpaper => Boolean(item))
       .filter((item) => item.dateKey <= todayKey)
@@ -341,21 +418,40 @@ export async function getPublicEpaperBundle(
       (validRequestedDate ? dateMap.get(validRequestedDate)?.[0] : null) ??
       editions[0];
 
-    const firstPagePromises = new Map<string, Promise<PublicEpaperPage | null>>();
-    const firstPageFor = (editionId: string) => {
-      let pending = firstPagePromises.get(editionId);
+    const clippingPromises = new Map<string, Promise<PublicClipping[]>>();
+    const loadClippings: PageClippingLoader = (editionId, pageId, pageNumber, pageData) => {
+      const embedded = pageData
+        ? getEmbeddedPageClippings(pageData, pageId, pageNumber)
+        : null;
+      if (embedded !== null) return Promise.resolve(embedded);
+
+      const key = `${editionId}/${pageId}`;
+      let pending = clippingPromises.get(key);
       if (!pending) {
-        pending = getEditionFirstPage(editionId);
-        firstPagePromises.set(editionId, pending);
+        pending = getPageClippings(editionId, pageId, pageNumber);
+        clippingPromises.set(key, pending);
+      }
+      return pending;
+    };
+
+    const firstPagePromises = new Map<string, Promise<PublicEpaperPage | null>>();
+    const firstPageFor = (editionId: string, includeClippings: boolean) => {
+      const cacheKey = `${editionId}:${includeClippings ? "with-clips" : "preview-only"}`;
+      let pending = firstPagePromises.get(cacheKey);
+      if (!pending) {
+        pending = getEditionFirstPage(editionId, loadClippings, includeClippings);
+        firstPagePromises.set(cacheKey, pending);
       }
       return pending;
     };
 
     const rawCurrentDayIssues = dateMap.get(selected.dateKey) ?? [];
     const currentDayIssues = await Promise.all(rawCurrentDayIssues.map(async (edition) => {
-      const firstPage = await firstPageFor(edition.id);
-      const coverUrl = edition.coverUrl || firstPage?.imageUrl || null;
-      return { ...edition, coverUrl };
+      if (edition.coverUrl) return edition;
+      // Archive cards need only the first-page image; do not fetch clipping
+      // subcollections until a clipping section or the reader actually needs them.
+      const firstPage = await firstPageFor(edition.id, false);
+      return { ...edition, coverUrl: firstPage?.imageUrl || null };
     }));
 
     const archive = editions.filter((item) => item.dateKey !== selected.dateKey);
@@ -367,7 +463,7 @@ export async function getPublicEpaperBundle(
       const candidates = editions.filter((item) => item.mode === "clipping").slice(0, 12);
       const candidatePages = await Promise.all(candidates.map(async (edition) => ({
         edition,
-        page: await firstPageFor(edition.id),
+        page: await firstPageFor(edition.id, true),
       })));
       const eligible = candidatePages
         .filter((entry) => Boolean(entry.page?.clippings.length))
@@ -392,7 +488,7 @@ export async function getPublicEpaperBundle(
 
     // The date archive needs only first-page covers. Load every page and its
     // clipping coordinates only after a visitor opens a particular edition.
-    const pages = selectedEditionId ? await getEditionPages(selected.id) : [];
+    const pages = selectedEditionId ? await getEditionPages(selected.id, loadClippings) : [];
     const clippings = pages.flatMap((page) =>
       page.clippings.map((clip) => ({
         ...clip,
@@ -405,7 +501,7 @@ export async function getPublicEpaperBundle(
     );
 
     const firstPage = pages.find((page) => page.pageNumber === 1);
-    const firstPageFromLookup = firstPage ?? await firstPageFor(selected.id);
+    const firstPageFromLookup = firstPage ?? await firstPageFor(selected.id, false);
     const coverUrl =
       selected.coverUrl ||
       firstPageFromLookup?.imageUrl ||
@@ -426,4 +522,36 @@ export async function getPublicEpaperBundle(
     console.error("Published e-paper data could not be loaded. Check Firestore read rules.", error);
     return empty;
   }
+}
+
+
+const getCachedPublicEpaperBundle = unstable_cache(
+  async (selectedEditionId: string, includeHomepageClippings: boolean, selectedDateKey: string) =>
+    loadPublicEpaperBundle(
+      selectedEditionId || undefined,
+      includeHomepageClippings,
+      selectedDateKey || undefined,
+    ),
+  ["shah-times-public-epaper-bundle-v2"],
+  {
+    revalidate: 3600,
+    tags: ["public-epapers", "public-site"],
+  },
+);
+
+/**
+ * Cache edition metadata, first-page previews and clipping metadata by the
+ * selected edition. The PDF itself remains a direct Storage stream and is not
+ * copied into the Firestore/Next.js data cache.
+ */
+export function getPublicEpaperBundle(
+  selectedEditionId?: string,
+  includeHomepageClippings = false,
+  selectedDateKey?: string,
+): Promise<PublicEpaperBundle> {
+  return getCachedPublicEpaperBundle(
+    selectedEditionId ?? "",
+    includeHomepageClippings,
+    selectedDateKey ?? "",
+  );
 }

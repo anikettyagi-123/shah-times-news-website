@@ -1,12 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowLeft, CalendarDays, Star } from "lucide-react";
-import { getPublicSiteData, isMainHeadlineTag } from "@/lib/public-content";
+import { getPublicNewsListingData, isMainHeadlineTag } from "@/lib/public-content";
 import { SiteFooter, SiteHeader, LiveTicker } from "@/components/site-chrome";
 import { NewsCard, SectionHeading } from "@/components/news-card";
 
-export const dynamic = "force-dynamic";
-export const revalidate = 0;
+export const revalidate = 3600;
 
 export const metadata: Metadata = {
   title: "सभी मुख्य खबरें | शाह टाइम्स",
@@ -15,11 +14,11 @@ export const metadata: Metadata = {
 };
 
 export default async function MainNewsPage() {
-  let data: Awaited<ReturnType<typeof getPublicSiteData>> = {
-    news: [], categories: [], liveNews: [], videos: [], shorts: [], specialCoverage: [], tags: [],
+  let data: Awaited<ReturnType<typeof getPublicNewsListingData>> = {
+    news: [], categories: [], liveNews: [], tags: [],
   };
   try {
-    data = await getPublicSiteData();
+    data = await getPublicNewsListingData();
   } catch (error) {
     console.error("Main headlines page could not load public news:", error);
   }

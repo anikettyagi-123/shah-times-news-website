@@ -2,20 +2,19 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, Star } from "lucide-react";
-import { getPublicSiteData } from "@/lib/public-content";
+import { getPublicSpecialCoverageData } from "@/lib/public-content";
 import { SiteFooter, SiteHeader, LiveTicker } from "@/components/site-chrome";
 import { NewsCard, SectionHeading } from "@/components/news-card";
 import { SafeImage } from "@/components/safe-image";
 
-export const dynamic = "force-dynamic";
-export const revalidate = 0;
+export const revalidate = 3600;
 
 async function getData() {
   try {
-    return await getPublicSiteData();
+    return await getPublicSpecialCoverageData();
   } catch (error) {
     console.error("Special coverage data unavailable:", error);
-    return { news: [], categories: [], liveNews: [], videos: [], shorts: [], specialCoverage: [], tags: [] };
+    return { news: [], categories: [], liveNews: [], specialCoverage: [], tags: [] };
   }
 }
 

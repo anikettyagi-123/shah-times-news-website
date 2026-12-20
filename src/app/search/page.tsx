@@ -1,28 +1,28 @@
 import Link from "next/link";
 import { Search, ArrowUpRight } from "lucide-react";
-import { getPublicSiteData, type PublicNewsItem } from "@/lib/public-content";
+import { getPublicHeaderData, searchPublicNews, type PublicNewsItem } from "@/lib/public-content";
 import { SiteFooter, SiteHeader, LiveTicker } from "@/components/site-chrome";
 import { NewsCard, SectionHeading } from "@/components/news-card";
 
-export const dynamic = "force-dynamic";
-export const revalidate = 0;
+export const revalidate = 3600;
 
 export default async function SearchPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
   const { q = "" } = await searchParams;
   const term = q.trim().toLocaleLowerCase("hi-IN");
   let news: PublicNewsItem[] = [];
-  let categories: Awaited<ReturnType<typeof getPublicSiteData>>["categories"] = [];
-  let liveItems: Awaited<ReturnType<typeof getPublicSiteData>>["liveNews"] = [];
+  let categories: Awaited<ReturnType<typeof getPublicHeaderData>>["categories"] = [];
+  let liveItems: Awaited<ReturnType<typeof getPublicHeaderData>>["liveNews"] = [];
   let tags: string[] = [];
 
   try {
-    const data = await getPublicSiteData();
-    categories = data.categories;
-    liveItems = data.liveNews;
-    tags = data.tags;
-    news = data.news.filter((story) => [
-      story.title, story.summary, story.category, story.location, story.reporterName, ...story.tags,
-    ].join(" ").toLocaleLowerCase("hi-IN").includes(term));
+    const [header, searchResults] = await Promise.all([
+      getPublicHeaderData(),
+      searchPublicNews(term),
+    ]);
+    categories = header.categories;
+    liveItems = header.liveNews;
+    tags = header.tags;
+    news = searchResults;
   } catch (error) {
     console.error("Search page could not load public news:", error);
   }

@@ -6,7 +6,8 @@ import {
   CalendarDays, MapPin, CloudSun, Home, Newspaper,
   PlayCircle, Search, Menu, X, ArrowUpRight, Globe
 } from "lucide-react";
-import { isEditorialReservedTag, slugifyCategory, tagHref, type PublicCategory } from "@/lib/public-content";
+import { isEditorialReservedTag, slugifyCategory, tagHref } from "@/lib/public-content-shared";
+import type { PublicCategory } from "@/lib/public-content";
 
 type SearchResult = { id: string; title: string; slug: string; category: string };
 
@@ -172,7 +173,7 @@ export function SiteHeader({ categories = [], tags = [] }: SiteHeaderProps) {
       setSearchLoading(true);
       try {
         const response = await fetch(`/api/public/search?q=${encodeURIComponent(term)}`, {
-          cache: "no-store",
+          cache: "default",
           signal: controller.signal,
         });
         const payload = await response.json();
@@ -185,7 +186,7 @@ export function SiteHeader({ categories = [], tags = [] }: SiteHeaderProps) {
       } finally {
         if (!controller.signal.aborted) setSearchLoading(false);
       }
-    }, 220);
+    }, 350);
     return () => {
       window.clearTimeout(timer);
       controller.abort();

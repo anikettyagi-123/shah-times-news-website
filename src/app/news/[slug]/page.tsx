@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, CalendarDays, Clock3, MapPin, Eye } from "lucide-react";
-import { getPublicSiteData, getNewsBySlug, formatHindiDate, tagHref } from "@/lib/public-content";
+import { getPublicNewsListingData, getPublicNewsBySlug } from "@/lib/public-content";
+import { formatHindiDate, tagHref } from "@/lib/public-content-shared";
 import { renderableNewsHtml, richInlineHtml, richTextFallback } from "@/lib/public-rich-content";
 import { SiteFooter, SiteHeader, LiveTicker } from "@/components/site-chrome";
 import { NewsCard, SectionHeading } from "@/components/news-card";
@@ -11,17 +12,17 @@ import { ShareLinks } from "@/components/share-links";
 import { ReporterIdentity, ReporterProfileCard } from "@/components/reporter-profile";
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
-export const dynamic = "force-dynamic";
-export const revalidate = 0;
+export const revalidate = 3600;
 
-async function loadSiteData() {
-  try {
-    return await getPublicSiteData();
-  } catch (error) {
-    console.error("Article Firebase data unavailable. Check Firebase configuration and public read rules.", error);
-    return { news: [], categories: [], liveNews: [], videos: [], shorts: [], specialCoverage: [], tags: [] };
-  }
-}
+const emptySiteData = {
+  news: [],
+  categories: [],
+  liveNews: [],
+  videos: [],
+  shorts: [],
+  specialCoverage: [],
+  tags: [],
+};
 
 export async function generateMetadata({
   params,
@@ -29,8 +30,10 @@ export async function generateMetadata({
   params: Promise<{ slug: string }>;
 }): Promise<Metadata> {
   const { slug } = await params;
-  const data = await loadSiteData();
-  const story = getNewsBySlug(data.news, slug);
+  const story = await getPublicNewsBySlug(slug).catch((error) => {
+    console.error("Article metadata could not load public news:", error);
+    return null;
+  });
   if (!story) return { title: "खबर नहीं मिली | शाह टाइम्स", robots: { index: false, follow: false } };
 
   const title = story.seo.title || story.title;
@@ -65,8 +68,16 @@ export default async function NewsArticlePage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const data = await loadSiteData();
-  const story = getNewsBySlug(data.news, slug);
+  const [data, story] = await Promise.all([
+    getPublicNewsListingData().catch((error) => {
+      console.error("Article supporting data unavailable:", error);
+      return emptySiteData;
+    }),
+    getPublicNewsBySlug(slug).catch((error) => {
+      console.error("Full article data could not be loaded:", error);
+      return null;
+    }),
+  ]);
   if (!story) notFound();
 
   const related = data.news

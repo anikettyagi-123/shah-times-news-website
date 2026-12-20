@@ -2,21 +2,25 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowRight, CalendarDays } from "lucide-react";
-import { getPublicSiteData, getCategoryStories, normalizeRouteSlug } from "@/lib/public-content";
+import { getPublicNewsListingData, getPublicHeaderData, getPublicMedia, getCategoryStories, normalizeRouteSlug } from "@/lib/public-content";
 import { getPublicEpaperBundle } from "@/lib/epaper-public";
 import { SiteFooter, SiteHeader, LiveTicker } from "@/components/site-chrome";
 import { NewsCard, SectionHeading } from "@/components/news-card";
 import { TopicMediaSections } from "@/components/topic-media-sections";
 
-export const dynamic = "force-dynamic";
-export const revalidate = 0;
+export const revalidate = 3600;
 
 async function getData() {
   try {
-    return await getPublicSiteData();
+    const [listing, videos, shorts] = await Promise.all([
+      getPublicNewsListingData(),
+      getPublicMedia("videos", "video"),
+      getPublicMedia("shorts", "short"),
+    ]);
+    return { ...listing, videos, shorts };
   } catch (error) {
     console.error("Category Firebase content unavailable. Check Firebase configuration and read rules.", error);
-    return { news: [], categories: [], liveNews: [], videos: [], shorts: [], specialCoverage: [], tags: [] };
+    return { news: [], categories: [], liveNews: [], videos: [], shorts: [], tags: [] };
   }
 }
 
@@ -26,7 +30,7 @@ export async function generateMetadata({
   params: Promise<{ slug: string }>;
 }): Promise<Metadata> {
   const { slug } = await params;
-  const data = await getData();
+  const data = await getPublicHeaderData().catch(() => ({ categories: [], liveNews: [], tags: [] }));
   const category = data.categories.find((item) => normalizeRouteSlug(item.slug) === normalizeRouteSlug(slug) || normalizeRouteSlug(item.name) === normalizeRouteSlug(slug));
   if (!category) return { title: "श्रेणी नहीं मिली | शाह टाइम्स", robots: { index: false, follow: false } };
 

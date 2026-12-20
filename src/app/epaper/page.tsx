@@ -2,8 +2,7 @@ import { Suspense } from "react";
 import EpaperReader from "@/components/epaper-reader";
 import { getPublicEpaperBundle } from "@/lib/epaper-public";
 
-export const dynamic = "force-dynamic";
-export const revalidate = 0;
+export const revalidate = 3600;
 
 export default async function EpaperPage({
   searchParams,

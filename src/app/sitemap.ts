@@ -1,8 +1,7 @@
 import type { MetadataRoute } from "next";
-import { getPublicSiteData, slugifyCategory } from "@/lib/public-content";
+import { getPublicSpecialCoverageData, slugifyCategory } from "@/lib/public-content";
 
-export const dynamic = "force-dynamic";
-export const revalidate = 0;
+export const revalidate = 3600;
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
 
@@ -18,7 +17,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   ];
 
   try {
-    const data = await getPublicSiteData();
+    const data = await getPublicSpecialCoverageData();
     const categories: MetadataRoute.Sitemap = data.categories.map((category) => ({
       url: `${siteUrl}/category/${encodeURIComponent(category.slug)}`,
       lastModified: new Date(),

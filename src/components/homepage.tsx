@@ -13,7 +13,7 @@ import type {
 } from "@/lib/public-content";
 import {
   getTagStories, isEditorialReservedTag, isMainHeadlineTag, tagHref,
-} from "@/lib/public-content";
+} from "@/lib/public-content-shared";
 import type { PublicEpaperBundle } from "@/lib/epaper-public";
 import { SiteHeader, LiveTicker, SiteFooter } from "@/components/site-chrome";
 import { EpaperPanel } from "@/components/epaper-panel";

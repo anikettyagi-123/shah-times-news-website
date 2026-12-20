@@ -1,18 +1,13 @@
+import { unstable_cache } from "next/cache";
 import { NextRequest, NextResponse } from "next/server";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-
-type PublishedCacheEntry = { published: boolean; expiresAt: number };
-const publishedCache = new Map<string, PublishedCacheEntry>();
 
 function jsonError(message: string, status: number) {
   return NextResponse.json({ error: message }, { status });
 }
 
-async function isPublishedEdition(epaperId: string): Promise<boolean> {
-  const cached = publishedCache.get(epaperId);
-  if (cached && cached.expiresAt > Date.now()) return cached.published;
-
+async function fetchPublishedEditionStatus(epaperId: string): Promise<boolean> {
   const projectId = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID?.trim();
   const apiKey = process.env.NEXT_PUBLIC_FIREBASE_API_KEY?.trim();
   if (!projectId || !apiKey) return false;
@@ -20,23 +15,33 @@ async function isPublishedEdition(epaperId: string): Promise<boolean> {
   const endpoint =
     `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}` +
     `/databases/(default)/documents/epapers/${encodeURIComponent(epaperId)}` +
-    `?key=${encodeURIComponent(apiKey)}`;
+    `?key=${encodeURIComponent(apiKey)}&mask.fieldPaths=status`;
   const siteUrl = process.env.NEXT_PUBLIC_SITE_URL?.trim();
   const response = await fetch(endpoint, {
     cache: "no-store",
     headers: siteUrl ? { Referer: siteUrl } : undefined,
   });
-  if (!response.ok) {
-    publishedCache.set(epaperId, { published: false, expiresAt: Date.now() + 15_000 });
-    return false;
-  }
+  if (!response.ok) return false;
 
   const document = await response.json() as {
     fields?: { status?: { stringValue?: string } };
   };
-  const published = document.fields?.status?.stringValue === "published";
-  publishedCache.set(epaperId, { published, expiresAt: Date.now() + 60_000 });
-  return published;
+  return document.fields?.status?.stringValue === "published";
+}
+
+const getCachedPublishedEditionStatus = unstable_cache(
+  fetchPublishedEditionStatus,
+  ["shah-times-epaper-published-status-v1"],
+  { revalidate: 60, tags: ["public-epapers"] },
+);
+
+async function isPublishedEdition(epaperId: string): Promise<boolean> {
+  try {
+    return await getCachedPublishedEditionStatus(epaperId);
+  } catch (error) {
+    console.error("E-paper publication status check failed:", error);
+    return false;
+  }
 }
 
 /**
@@ -124,7 +129,7 @@ export async function GET(request: NextRequest) {
         ? upstream.headers.get("content-type")!
         : "application/pdf",
       "Content-Disposition": "inline; filename=\"shah-times-epaper.pdf\"",
-      "Cache-Control": "public, max-age=1800, s-maxage=1800",
+      "Cache-Control": "public, max-age=60, s-maxage=60, stale-while-revalidate=15",
       "X-Content-Type-Options": "nosniff",
     });
 

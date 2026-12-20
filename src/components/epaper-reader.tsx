@@ -20,16 +20,10 @@ function IssueCard({ issue }: { issue: PublicEpaper }) {
       aria-label={`${issue.title}, ${clippingMode ? "पृष्ठवार ई-पेपर खोलें" : "PDF खोलें"}`}
     >
       <div className="reader-issue-cover">
-        {issue.coverUrl ? (
-          <SafeImage src={issue.coverUrl} alt={`${issue.title} का पहला पृष्ठ`} />
-        ) : (
-          <EpaperPdfCanvas
-            url={issue.pdfUrl}
-            pageNumber={1}
-            className="reader-issue-pdf-canvas"
-            label={`${issue.title} का कवर`}
-          />
-        )}
+        <SafeImage
+          src="/shah-times-newspaper-preview.webp"
+          alt="शाह टाइम्स ई-पेपर का नमूना कवर"
+        />
         <span className={`reader-issue-mode ${clippingMode ? "is-clipping" : ""}`}>
           {clippingMode ? <Layers3 size={12} /> : <FileText size={12} />}
           {clippingMode ? "पृष्ठवार अंक" : "PDF अंक"}
@@ -64,6 +58,7 @@ function PageWithClipHotspots({
   onSelect: (clip: PublicClipping) => void;
 }) {
   const positioned = page.clippings.filter(hasUsableClipBounds);
+  const [showPdfPage, setShowPdfPage] = useState(false);
 
   return (
     <section className="reader-paper-page" aria-label={`अखबार का पृष्ठ ${page.pageNumber}`}>
@@ -73,40 +68,58 @@ function PageWithClipHotspots({
       </div>
 
       <div className="reader-paper-canvas">
-          {page.imageUrl ? (
-            <SafeImage
-              src={page.imageUrl}
-              alt={`शाह टाइम्स ई-पेपर का पृष्ठ ${page.pageNumber}`}
-              className="reader-paper-full-page-image"
-            />
-          ) : (
-            <EpaperPdfCanvas
-              url={pdfUrl}
-              pageNumber={page.pageNumber}
-              className="reader-page-pdf-canvas"
-              label={`शाह टाइम्स ई-पेपर पृष्ठ`}
-            />
-          )}
-          {positioned.map((clip) => (
-            <button
-              type="button"
-              key={`${clip.pageId}-${clip.id}`}
-              className="reader-paper-clip-hotspot"
-              style={{
-                left: `${clip.x * 100}%`,
-                top: `${clip.y * 100}%`,
-                width: `${clip.width * 100}%`,
-                height: `${clip.height * 100}%`,
-              }}
-              title={`${clip.title} खोलें`}
-              aria-label={`${clip.title} खोलें`}
-              onClick={() => onSelect(clip)}
-            >
-              <span className="sr-only">{clip.title}</span>
-            </button>
-          ))}
+        {page.imageUrl ? (
+          <SafeImage
+            src={page.imageUrl}
+            alt={`शाह टाइम्स ई-पेपर का पृष्ठ ${page.pageNumber}`}
+            className="reader-paper-full-page-image"
+          />
+        ) : showPdfPage ? (
+          <EpaperPdfCanvas
+            url={pdfUrl}
+            pageNumber={page.pageNumber}
+            className="reader-page-pdf-canvas"
+            label="शाह टाइम्स ई-पेपर पृष्ठ"
+          />
+        ) : (
+          <SafeImage
+            src="/shah-times-newspaper-preview.webp"
+            alt="शाह टाइम्स ई-पेपर का नमूना पृष्ठ"
+            className="reader-paper-full-page-image"
+          />
+        )}
+
+        {(page.imageUrl || showPdfPage) && positioned.map((clip) => (
+          <button
+            type="button"
+            key={`${clip.pageId}-${clip.id}`}
+            className="reader-paper-clip-hotspot"
+            style={{
+              left: `${clip.x * 100}%`,
+              top: `${clip.y * 100}%`,
+              width: `${clip.width * 100}%`,
+              height: `${clip.height * 100}%`,
+            }}
+            title={`${clip.title} खोलें`}
+            aria-label={`${clip.title} खोलें`}
+            onClick={() => onSelect(clip)}
+          >
+            <span className="sr-only">{clip.title}</span>
+          </button>
+        ))}
       </div>
 
+      {!page.imageUrl && !showPdfPage && (
+        <div className="reader-state">
+          <button
+            type="button"
+            className="paper-read-button"
+            onClick={() => setShowPdfPage(true)}
+          >
+            <FileText size={14} /> PDF से पृष्ठ देखें
+          </button>
+        </div>
+      )}
     </section>
   );
 }
@@ -124,6 +137,7 @@ export default function EpaperReader({
 }) {
   const paper = bundle.latest;
   const [isMobile, setIsMobile] = useState(false);
+  const [pdfRequested, setPdfRequested] = useState(false);
   const [selected, setSelected] = useState<PublicClipping | null>(
     initialClipId
       ? bundle.clippings.find((clip) => clip.id === initialClipId && clip.pageNumber === initialPageNumber)
@@ -138,6 +152,10 @@ export default function EpaperReader({
     media.addEventListener("change", update);
     return () => media.removeEventListener("change", update);
   }, []);
+
+  useEffect(() => {
+    setPdfRequested(false);
+  }, [paper?.id]);
 
   const pageNumber = Number.isFinite(initialPageNumber) && initialPageNumber > 0
     ? Math.floor(initialPageNumber)
@@ -244,20 +262,41 @@ export default function EpaperReader({
                     <a href={paper.pdfUrl} target="_blank" rel="noopener noreferrer">PDF नए टैब में खोलें <ArrowUpRight size={14} /></a>
                   </div>
                   <div className="reader-pdf-frame reader-pdf-frame-full">
-                    {isMobile ? (
-                      <EpaperPdfCanvas
-                        url={paper.pdfUrl}
-                        pageNumber={pageNumber}
-                        className="reader-page-pdf-canvas"
-                        label={`${paper.title} PDF पृष्ठ`}
-                      />
+                    {pdfRequested ? (
+                      isMobile ? (
+                        <EpaperPdfCanvas
+                          url={paper.pdfUrl}
+                          pageNumber={pageNumber}
+                          className="reader-page-pdf-canvas"
+                          label={`${paper.title} PDF पृष्ठ`}
+                        />
+                      ) : (
+                        <iframe
+                          src={`${paper.pdfUrl}#toolbar=1&navpanes=0&view=FitH&page=${pageNumber}`}
+                          title={`${paper.title} PDF`}
+                          loading="eager"
+                          allow="fullscreen"
+                        />
+                      )
                     ) : (
-                      <iframe
-                        src={`${paper.pdfUrl}#toolbar=1&navpanes=0&view=FitH&page=${pageNumber}`}
-                        title={`${paper.title} PDF`}
-                        loading="eager"
-                        allow="fullscreen"
-                      />
+                      <>
+                        <div className="reader-paper-canvas">
+                          <SafeImage
+                            src="/shah-times-newspaper-preview.webp"
+                            alt="शाह टाइम्स ई-पेपर का नमूना कवर"
+                            className="reader-paper-full-page-image"
+                          />
+                        </div>
+                        <div className="reader-state">
+                          <button
+                            type="button"
+                            className="paper-read-button"
+                            onClick={() => setPdfRequested(true)}
+                          >
+                            <FileText size={15} /> पूरा PDF पढ़ें
+                          </button>
+                        </div>
+                      </>
                     )}
                   </div>
                 </section>

@@ -2,27 +2,31 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, CalendarDays, Hash } from "lucide-react";
-import { getPublicSiteData, getTagStories, resolveTagName } from "@/lib/public-content";
+import { getPublicNewsListingData, getPublicHeaderData, getPublicMedia, getTagStories, resolveTagName } from "@/lib/public-content";
 import { getPublicEpaperBundle } from "@/lib/epaper-public";
 import { SiteFooter, SiteHeader, LiveTicker } from "@/components/site-chrome";
 import { NewsCard, SectionHeading } from "@/components/news-card";
 import { TopicMediaSections } from "@/components/topic-media-sections";
 
-export const dynamic = "force-dynamic";
-export const revalidate = 0;
+export const revalidate = 3600;
 
 async function loadData() {
   try {
-    return await getPublicSiteData();
+    const [listing, videos, shorts] = await Promise.all([
+      getPublicNewsListingData(),
+      getPublicMedia("videos", "video"),
+      getPublicMedia("shorts", "short"),
+    ]);
+    return { ...listing, videos, shorts };
   } catch (error) {
     console.error("Tag page could not load public content:", error);
-    return { news: [], categories: [], liveNews: [], videos: [], shorts: [], specialCoverage: [], tags: [] };
+    return { news: [], categories: [], liveNews: [], videos: [], shorts: [], tags: [] };
   }
 }
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
-  const data = await loadData();
+  const data = await getPublicHeaderData().catch(() => ({ categories: [], liveNews: [], tags: [] }));
   const tag = resolveTagName(data.tags, slug);
   if (!tag) return { title: "विषय नहीं मिला | शाह टाइम्स", robots: { index: false, follow: false } };
 

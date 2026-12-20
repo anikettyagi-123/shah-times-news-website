@@ -1,12 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowLeft, ArrowUpRight, Star } from "lucide-react";
-import { getPublicSiteData } from "@/lib/public-content";
+import { getPublicSpecialCoverageData } from "@/lib/public-content";
 import { SiteFooter, SiteHeader, LiveTicker } from "@/components/site-chrome";
 import { SafeImage } from "@/components/safe-image";
 
-export const dynamic = "force-dynamic";
-export const revalidate = 0;
+export const revalidate = 3600;
 
 export const metadata: Metadata = {
   title: "विशेष कवरेज | शाह टाइम्स",
@@ -15,11 +14,11 @@ export const metadata: Metadata = {
 };
 
 export default async function SpecialCoverageIndexPage() {
-  let data: Awaited<ReturnType<typeof getPublicSiteData>> = {
-    news: [], categories: [], liveNews: [], videos: [], shorts: [], specialCoverage: [], tags: [],
+  let data: Awaited<ReturnType<typeof getPublicSpecialCoverageData>> = {
+    news: [], categories: [], liveNews: [], tags: [], specialCoverage: [],
   };
   try {
-    data = await getPublicSiteData();
+    data = await getPublicSpecialCoverageData();
   } catch (error) {
     console.error("Special coverage index could not load public content:", error);
   }

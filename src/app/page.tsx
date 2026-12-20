@@ -3,8 +3,7 @@ import Homepage from "@/components/homepage";
 import { getPublicSiteData } from "@/lib/public-content";
 import { getPublicEpaperBundle } from "@/lib/epaper-public";
 
-export const dynamic = "force-dynamic";
-export const revalidate = 0;
+export const revalidate = 3600;
 
 export const metadata: Metadata = {
   title: "शाह टाइम्स | सच छुपाता नहीं, छापता है",
