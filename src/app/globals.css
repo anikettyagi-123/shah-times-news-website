@@ -2896,3 +2896,46 @@ body { top: 0 !important; }
     padding: 7px 9px;
   }
 }
+/* Uttarakhand DIPR advertisement - isolated homepage styling */
+.dipr-top-ad-container {
+  width: min(100% - 52px, 728px);
+  margin: 12px auto 14px;
+}
+
+.dipr-ad {
+  width: 100%;
+  min-width: 0;
+}
+
+.dipr-ad-link {
+  display: block;
+  overflow: hidden;
+  border-radius: 7px;
+  line-height: 0;
+  background: #fffdf8;
+  box-shadow: 0 2px 9px rgba(58, 30, 15, 0.10);
+}
+
+.dipr-ad-image {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  object-fit: contain;
+}
+
+.dipr-ad-label {
+  display: block;
+  margin-top: 3px;
+  color: #8b785f;
+  font-size: 9px;
+  line-height: 1.2;
+  text-align: right;
+}
+
+@media (max-width: 640px) {
+  .dipr-top-ad-container {
+    width: calc(100% - 22px);
+    margin: 8px auto 10px;
+  }
+}
