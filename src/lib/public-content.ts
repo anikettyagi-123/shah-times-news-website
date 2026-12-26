@@ -188,7 +188,13 @@ function estimateReadTime(content: string, contentHtml: string): string {
 function normalizeTags(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
   return value
-    .map((item) => typeof item === "string" ? item.trim() : "")
+    .map((item) => {
+      if (typeof item === "string") return item.trim();
+      if (item && typeof item === "object" && "name" in item) {
+        return typeof item.name === "string" ? item.name.trim() : "";
+      }
+      return "";
+    })
     .filter(Boolean)
     .filter((item, index, all) =>
       all.findIndex((other) =>
@@ -360,7 +366,7 @@ async function fetchPublishedNewsPage(
 const getCachedPublishedNewsPage = unstable_cache(
   async (collectionName: "news" | "publicNewsIndex", cursorId: string) =>
     fetchPublishedNewsPage(collectionName, cursorId),
-  ["shah-times-published-news-projection-page-v4"],
+  ["shah-times-published-news-projection-page-v5"],
   {
     revalidate: PUBLIC_CACHE_SECONDS,
     tags: [PUBLIC_CACHE_TAGS.news, PUBLIC_CACHE_TAGS.newsIndex, PUBLIC_CACHE_TAGS.site],
@@ -673,7 +679,7 @@ async function fetchPublicHeaderData(): Promise<PublicHeaderData> {
 
 const getCachedPublicHeaderData = unstable_cache(
   fetchPublicHeaderData,
-  ["shah-times-public-header-data-v2"],
+  ["shah-times-public-header-data-v3"],
   {
     revalidate: PUBLIC_CACHE_SECONDS,
     tags: [PUBLIC_CACHE_TAGS.site, PUBLIC_CACHE_TAGS.news, PUBLIC_CACHE_TAGS.taxonomy],
