@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
+import Script from "next/script";
 import "./globals.css";
 import GoogleAnalytics from "@/components/GoogleAnalytics";
 
@@ -48,12 +49,18 @@ export default function RootLayout({ children }: Readonly<{ children: ReactNode 
   return (
     <html lang="hi" data-scroll-behavior="smooth">
       <body>
-          <GoogleAnalytics />
-  
+        <Script
+          id="google-adsense"
+          src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5194769743711179"
+          strategy="beforeInteractive"
+          async={true}
+          crossOrigin="anonymous"
+        />
+
+        <GoogleAnalytics />
 
         {children}
-        </body>
-
+      </body>
     </html>
   );
 }
